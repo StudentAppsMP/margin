@@ -9,7 +9,7 @@ const PAGE = 'https://claude.ai/artifact/XYY9rxZcW5BVwSdK8amgfY';   // Margin on
 
 /** `tell`: the lecture on screen has to hear about usage too. `changed`: another AI answers from now on. */
 export function account({ $, el, store, toast, lecture, changed }) {
-  const usage = new Usage(store); let fixed = null, state = { active: null, on: {} }, picking = false, choice = null, busy = null, error = '', entering = false;
+  const usage = new Usage(store); let fixed = null, state = { active: null, on: {} }, picking = false, way = 'login', busy = null, error = '', entering = false;
   // The key: kept for next time, or only until the tab is closed.
   const session = { get() { try { return JSON.parse(sessionStorage.getItem('margin.keys')) ?? {}; } catch { return {}; } }, set(v) { try { sessionStorage.setItem('margin.keys', JSON.stringify(v)); } catch { /* it lasts until the page is reloaded */ } } };
   let keys = {};
@@ -25,9 +25,9 @@ export function account({ $, el, store, toast, lecture, changed }) {
   const brain = () => (fixed ? fixed.brain : state.active ? brainOf(connect(link(state.active), used)) : null);
   function use() { changed(brain()); draw(); }
 
-  async function join(id, key) {
-    const p = PROVIDERS[id]; error = '';
-    if (!p.looks.test(key)) { error = NAMES.some((n) => n !== id && n !== 'gemini' && PROVIDERS[n].looks.test(key)) ? `That key belongs to another service. ${p.name} keys look like ${p.sample}.` : `That doesn’t look like ${id === 'openai' ? 'an' : 'a'} ${p.name} key. Copy the whole key and paste it again.`; return draw(); }
+  async function join(key) {
+    const id = NAMES.find((n) => PROVIDERS[n].looks.test(key)), p = PROVIDERS[id]; error = '';
+    if (!id) { error = key ? 'That doesn’t look like a key from Claude, OpenAI or Gemini. Copy the whole key and paste it again.' : 'Paste a key first.'; return draw(); }
     busy = new AbortController(); draw();
     try {
       // Asking for the list of models costs nothing and shows whether the key works.
@@ -37,7 +37,7 @@ export function account({ $, el, store, toast, lecture, changed }) {
         keys[id] = key; const keep = $('keepkey').checked, saved = store.get('keys', {}), short = session.get(); delete saved[id]; delete short[id]; (keep ? saved : short)[id] = key;
         store.set('keys', saved); session.set(short); state.on[id] = { by: 'key' };
       }
-      await choose(id); picking = false; choice = null; toast(`${p.name} is connected`);
+      await choose(id); picking = false; toast(`${p.name} is connected`);
     } catch (e) { error = e.code === 'key' ? `${p.name} didn’t accept this key. Check that it’s complete and still active.` : e.code === 'offline' ? `Can’t reach ${p.name}. Check your connection and try again.` : e.message; }
     busy = null; use();
   }
@@ -46,7 +46,7 @@ export function account({ $, el, store, toast, lecture, changed }) {
     error = ''; busy = new AbortController(); draw();
     const r = await app.signIn().catch(() => ({ error: 'down' })); busy = null;
     if (r.error) { error = { cancelled: '', denied: 'ChatGPT didn’t give Margin permission to use your plan. Agree to it on ChatGPT’s page, or use an API key.', timeout: 'Nothing came back from the browser. Try again.', keep: failure('keep').message }[r.error] ?? 'The sign-in didn’t work. Try again, or use an API key.'; return draw(); }
-    state = r; picking = false; choice = null; toast('ChatGPT is connected'); use();
+    state = r; picking = false; toast('ChatGPT is connected'); use();
   }
   async function choose(id) { if (app) state = await app.choose(id); else { state.active = id; store.set('ai', id); } }
   async function leave(id) {
@@ -70,27 +70,23 @@ export function account({ $, el, store, toast, lecture, changed }) {
   function drawWho() {
     const id = active(), how = state.on[id];
     $('who').replaceChildren(...(id ? [el('div', { cls: 'on' }, el('div', {}, el('b', { textContent: named(id) }), el('small', { textContent: fixed ? 'Runs on your own Claude account' : how.by === 'plan' ? `Runs on your ChatGPT plan${how.who ? `, ${how.who}` : ''}` : `Runs on your own ${PROVIDERS[id].name} API key` })),
-      ...(fixed ? [] : [el('button', { type: 'button', cls: 'mini', textContent: picking ? 'Keep this one' : 'Change', on: () => { picking = !picking; choice = null; error = ''; draw(); } }), el('button', { type: 'button', cls: 'mini', textContent: 'Disconnect', on: () => leave(id) })]))]
+      ...(fixed ? [] : [el('button', { type: 'button', cls: 'mini', textContent: picking ? 'Keep this one' : 'Change', on: () => { picking = !picking; way = 'login'; error = ''; draw(); } }), el('button', { type: 'button', cls: 'mini', textContent: 'Disconnect', on: () => leave(id) })]))]
       : [el('p', { textContent: 'Notes, answers and corrections come from an AI account of your own. Captions work without one.' })]));
   }
+  /** Two ways in: a login, or a key. Whose key it is shows in the key itself, so nobody has to say. */
   function drawForm() {
     const open = !fixed && (picking || !state.active); $('pickai').hidden = !open; if (!open) return;
-    $('services').replaceChildren(...NAMES.map((id) => {
-      const b = el('button', { type: 'button', disabled: Boolean(busy), on: async () => { error = ''; if (state.on[id] && id !== state.active) { await choose(id); picking = false; return use(); } choice = id; $('aikey').value = ''; draw(); (id === 'openai' && app ? $('signin') : $('aikey')).focus(); } }, el('b', { textContent: id === 'openai' && app ? 'ChatGPT' : PROVIDERS[id].name }), el('small', { textContent: state.on[id] ? (id === state.active ? 'In use' : 'Connected, press to use') : PROVIDERS[id].maker }));
-      b.setAttribute('aria-pressed', choice === id); return b;
-    }));
-    $('aiform').hidden = !choice; if (!choice) return;
-    const p = PROVIDERS[choice], plan = choice === 'openai' && app; $('signin').hidden = !plan; $('orkey').hidden = !plan;
-    $('signin').disabled = $('aikey').disabled = Boolean(busy); $('signin').textContent = busy && plan ? 'Waiting for your browser…' : 'Continue with ChatGPT';
-    $('aikey').placeholder = p.sample; $('aikey').ariaLabel = `${p.name} API key`; $('keep').hidden = Boolean(app);
-    $('joinai').firstElementChild.textContent = busy ? 'Checking' : 'Connect'; $('joinai').classList.toggle('wait', Boolean(busy)); $('joinai').disabled = Boolean(busy);
-    $('aihelp').replaceChildren(...{
-      claude: ['Create a key in the ', out(p.keys, 'Claude Console'), ' and add credit there. Anthropic doesn’t let other apps use a Claude subscription. If you have one, open ', out(PAGE, 'Margin on claude.ai'), ' instead, where it runs on your plan.'],
-      openai: app ? ['Using your ChatGPT plan counts towards its limits, which you can set for each app in ChatGPT. A key from the ', out(p.keys, 'OpenAI platform'), ' is paid by use.'] : ['Create a key on the ', out(p.keys, 'OpenAI platform'), ' and add credit there. In the Mac and Windows app you can sign in with ChatGPT instead.'],
-      gemini: ['Create a key in ', out(p.keys, 'Google AI Studio'), '. Google has a free tier, and may use what is sent with a free key to improve its products. Google doesn’t offer other apps a sign-in with a Gemini subscription.'],
-    }[choice]);
-    $('aimsg').textContent = error;
+    $('bylogin').setAttribute('aria-pressed', way === 'login'); $('bykey').setAttribute('aria-pressed', way === 'key'); $('services').hidden = way !== 'login'; $('aiform').hidden = way !== 'key'; $('aimsg').textContent = error;
+    const row = (name, note, go, props = {}) => { const link = typeof go === 'string', b = el(link ? 'a' : 'button', { ...(link ? { href: go, target: '_blank', rel: 'noreferrer' } : { type: 'button', on: go }), ...props }, el('b', { textContent: name }), el('small', { textContent: note })); return b; };
+    $('services').replaceChildren(
+      row('Claude', 'Opens Margin on claude.ai, where it runs on your Claude plan. Lectures saved here stay here.', PAGE),
+      app ? row('ChatGPT', busy ? 'Waiting for your browser…' : 'Uses your ChatGPT plan', signIn, { disabled: Boolean(busy) }) : row('ChatGPT', 'OpenAI allows this login only in the Mac and Windows app.', null, { disabled: true }),
+      row('Gemini', 'Google has no login for other apps. Use a key instead, there’s a free one.', () => pick('key')));
+    $('aikey').disabled = $('joinai').disabled = Boolean(busy); $('joinai').firstElementChild.nextElementSibling.textContent = busy ? 'Checking' : 'Connect'; $('joinai').classList.toggle('wait', Boolean(busy)); $('keep').hidden = Boolean(app);
+    $('aihelp').replaceChildren('Get a key from ', out(PROVIDERS.claude.keys, 'Claude'), ', ', out(PROVIDERS.openai.keys, 'OpenAI'), ' or ', out(PROVIDERS.gemini.keys, 'Gemini'), '. You pay the service for what you use. Gemini also has free keys, but Google may use what’s sent with one to improve its products.');
+    $('others').replaceChildren(...NAMES.filter((id) => state.on[id] && id !== state.active).map((id) => el('button', { type: 'button', cls: 'mini', disabled: Boolean(busy), textContent: `Use ${named(id)}, already connected`, on: async () => { await choose(id); picking = false; error = ''; use(); } })));
   }
+  function pick(w) { if (busy) return; way = w; error = ''; $('aikey').value = ''; draw(); if (w === 'key') $('aikey').focus(); }
   function drawUsage() {
     const id = active(); const show = id && !(picking && !fixed); $('spent').hidden = !show; $('clearuse').hidden = !show || !usage.sum(id).n; if (!show) return;
     const day = dayOf(), l = lecture(), sums = [['This lecture', l.segments.length ? l.used ?? { in: 0, out: 0, usd: 0 } : null], ['Today', usage.sum(id, day)], ['This month', usage.sum(id, day.slice(0, 7))], ['In all', usage.sum(id)]].filter(([, s]) => s), all = usage.sum(id), pays = paid(id); drawLeft(id);
@@ -120,13 +116,13 @@ export function account({ $, el, store, toast, lecture, changed }) {
     box.replaceChildren(el('p', {}, `${p.name} doesn’t tell other apps how much credit is left. Enter your balance and Margin counts down from it. `, out(p.balance, 'Look it up'), id === 'gemini' ? '. The free tier has no balance, only daily limits, which AI Studio shows.' : '.'),
       el('div', { cls: 'key' }, field, el('button', { type: 'button', cls: 'go', textContent: 'Save', on: save })), msg);
   }
-  const show = () => { entering = false; picking = false; choice = null; error = ''; if (!state.active && !fixed) picking = true; $('account').showModal(); draw(); };
+  const show = () => { entering = false; picking = false; way = 'login'; error = ''; if (!state.active && !fixed) picking = true; $('account').showModal(); draw(); };
   $('youai').addEventListener('click', show);
   $('account').addEventListener('close', () => { $('aikey').value = ''; if (busy) { busy.abort(); busy = null; app?.cancel(); } });
-  $('account').firstElementChild.addEventListener('submit', (e) => { if (e.submitter?.id !== 'joinai') return; e.preventDefault(); if (!busy && choice) join(choice, $('aikey').value.trim()); });
+  $('account').firstElementChild.addEventListener('submit', (e) => { if (e.submitter?.id !== 'joinai') return; e.preventDefault(); if (!busy && way === 'key') join($('aikey').value.trim()); });
   // Enter in the key field connects, instead of pressing the dialog's Done.
   $('aikey').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('joinai').click(); } });
-  $('signin').addEventListener('click', signIn);
+  $('bylogin').addEventListener('click', () => pick('login')); $('bykey').addEventListener('click', () => pick('key'));
   $('clearuse').addEventListener('click', () => { const old = usage.days(); usage.clear(); draw(); toast('Usage cleared', { name: 'Undo', go: () => { store.set('usage', old); draw(); } }); });
   drawButton();
   return { load, show, used, app: Boolean(app), /** claude.ai: the viewer's own Claude, or nothing. */ fix(ai) { fixed = { brain: ai ? brainOf(ai) : null }; if (ai) use(); else { fixed = null; changed(null); } }, get name() { const id = active(); return id ? named(id) : 'The AI'; } };

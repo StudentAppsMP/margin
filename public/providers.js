@@ -43,7 +43,7 @@ export const PROVIDERS = {
     },
   },
   gemini: {
-    name: 'Gemini', maker: 'Google', site: 'https://generativelanguage.googleapis.com', keys: 'https://aistudio.google.com/apikey', balance: 'https://aistudio.google.com/billing', sample: 'AI Studio key', looks: /^(?!sk-)[\w.-]{30,}$/,
+    name: 'Gemini', maker: 'Google', site: 'https://generativelanguage.googleapis.com', keys: 'https://aistudio.google.com/apikey', balance: 'https://aistudio.google.com/billing', sample: 'AI Studio key', looks: /^(AIza|AQ\.)[\w.-]{20,}$/,
     models: { quick: 'gemini-3.5-flash-lite', good: 'gemini-3.8-flash', best: 'gemini-3.8-flash' },
     // The price of 3.8 Flash doubles with the new year.
     get prices() { const n = Date.now() < Date.UTC(2027, 0, 1) ? 1 : 2; return { 'gemini-3.5-flash-lite': [0.3, 0.03, 2.5], 'gemini-3.8-flash': [0.75 * n, 0.075 * n, 3.75 * n] }; },
