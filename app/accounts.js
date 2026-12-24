@@ -8,6 +8,7 @@ const MAY = {
   claude: { GET: /^\/v1\/models$/, POST: /^\/v1\/messages$/ },
   openai: { GET: /^\/v1\/models$/, POST: /^\/v1\/responses$/ },
   gemini: { GET: /^\/v1beta\/models$/, POST: /^\/v1beta\/models\/[\w.-]+:streamGenerateContent$/ },
+  grok: { GET: /^\/v1\/models$/, POST: /^\/v1\/responses$/ },
 };
 const answer = (status, code) => new Response(JSON.stringify({ error: { code } }), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -31,7 +32,8 @@ export class Accounts {
   async connect(id, key) {
     const p = PROVIDERS[id]; if (!p || typeof key !== 'string' || !p.looks.test(key)) return { error: 'key' };
     let r; try { r = await this.get(p.site + p.list, { headers: p.head(key) }); } catch { return { error: 'offline' }; }
-    if (!r.ok) return { error: diagnose(r.status, await r.json().catch(() => ({}))) };
+    // Whether it may also ask is what the page finds out next, with a real question.
+    if (!r.ok) { const error = diagnose(r.status, await r.json().catch(() => ({}))); if (['key', 'region', 'busy', 'down'].includes(error)) return { error }; }
     if (id === 'openai' && this.chatgpt?.on) await this.chatgpt.signOut();
     this.data.keys[id] = key; return this.settle(id);
   }

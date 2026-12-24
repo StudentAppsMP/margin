@@ -1,4 +1,4 @@
-// The connected AI, against stand-ins for the three services and for OpenAI's sign-in.
+// The connected AI, against stand-ins for the services and for OpenAI's sign-in.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PROVIDERS, connect, cost, diagnose } from '../public/providers.js';
-import { Usage, amount, dayOf, low, money, tokens } from '../public/usage.js';
+import { Usage, dayOf, money, tokens } from '../public/usage.js';
 import { brainOf } from '../public/brain.js';
 import { Accounts } from '../app/accounts.js';
 import { ChatGPT, identity } from '../app/chatgpt.js';
@@ -21,7 +21,8 @@ const ANSWERS = {
   openai: (t) => sse({ type: 'response.output_text.delta', delta: t.slice(0, 2) }, { type: 'response.output_text.delta', delta: t.slice(2) }, { type: 'response.completed', response: { usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 900 }, output_tokens: 50 } } }),
   gemini: (t) => sse({ candidates: [{ content: { parts: [{ text: 'hm', thought: true }] } }] }, { candidates: [{ content: { parts: [{ text: t }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1000, cachedContentTokenCount: 900, candidatesTokenCount: 30, thoughtsTokenCount: 20 } }),
 };
-const KEY = { claude: 'sk-ant-' + 'a'.repeat(40), openai: 'sk-proj-' + 'b'.repeat(40), gemini: 'AIza' + 'c'.repeat(35) };
+ANSWERS.grok = ANSWERS.openai;
+const KEY = { grok: 'xai-' + 'd'.repeat(60), claude: 'sk-ant-' + 'a'.repeat(40), openai: 'sk-proj-' + 'b'.repeat(40), gemini: 'AIza' + 'c'.repeat(35) };
 const what = { task: 'chat', tier: 'good', system: 'Be brief.', messages: [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello' }, { role: 'user', content: 'Why?' }] };
 
 for (const id of Object.keys(PROVIDERS)) test(`${id}: answers arrive, tokens are counted, and the key goes in a header only`, async () => {
@@ -117,12 +118,33 @@ test('the server gives out the page and nothing beside it', async () => {
   const js = await fetch(`${at}/app.js`), again = await fetch(`${at}/app.js`, { headers: { 'If-None-Match': js.headers.get('etag') } }); assert.match(js.headers.get('content-encoding'), /br|gzip/); assert.equal(again.status, 304);
 });
 
-test('credit counts down from the balance entered, warns once, and survives clearing the counter', () => {
-  const mem = {}, u = new Usage({ get: (k, d) => structuredClone(mem[k]) ?? d, set: (k, v) => { mem[k] = v; } });
-  assert.equal(u.credit('claude'), null); assert.equal(u.spend('claude', 1), false);
-  u.setCredit('claude', 5); assert.equal(u.spend('claude', 4), false); assert.equal(u.credit('claude').left, 1); assert.equal(low(u.credit('claude')), false);
-  assert.equal(u.spend('claude', 0.6), true); assert.equal(u.spend('claude', 0.1), false); u.clear(); assert.ok(Math.abs(u.credit('claude').left - 0.3) < 1e-9);
-  u.spend('claude', 9); assert.equal(u.credit('claude').left, 0); assert.equal(u.credit('openai'), null);
-  u.setCredit('claude', null); assert.equal(u.credit('claude'), null);
-  assert.deepEqual(['5', '4,50', '$4.50', ' 12.5 €', 'five', '1.234,50', '-3', ''].map(amount), [5, 4.5, 4.5, 12.5, null, null, null, null]);
+/* ---------- limits and refusals ---------- */
+const spent = (id) => json(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota, please check your plan and billing details.', ...(id ? { details: [{ violations: [{ quotaId: id }] }] } : {}) } });
+test('a free Gemini key: when the better model is used up the light one takes over, and Margin asks less', async () => {
+  for (const quota of ['GenerateRequestsPerDayPerProjectPerModel-FreeTier', null]) {
+    let t = 0; const asked = [], get = async (url) => { const m = /models\/([^:]+):/.exec(url)[1]; asked.push(m); return m.includes('lite') ? ANSWERS.gemini('Yes.') : spent(quota); };
+    const ai = connect({ provider: 'gemini', key: KEY.gemini }, null, get, () => t), brain = brainOf(ai); assert.equal(brain.sparing, false);
+    assert.equal(await ai.say({ ...what, tier: 'best' }), 'Yes.'); assert.equal(await ai.say(what), 'Yes.'); assert.equal(brain.sparing, true);
+    assert.deepEqual(asked, ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']); t = 4e6; await ai.say(what); assert.equal(asked[3], 'gemini-3.8-flash');
+  }
+  await assert.rejects(connect({ provider: 'gemini', key: KEY.gemini }, null, async () => spent('X-PerDay-Y')).say(what), (e) => e.code === 'day' && e.wait > 0);
+});
+test('a setting a model doesn’t know is left out for every service, and the service’s own reason is shown', async () => {
+  for (const id of Object.keys(PROVIDERS)) {
+    const settings = (b) => b.reasoning ?? b.output_config ?? b.generationConfig?.thinkingConfig; let n = 0;
+    const ai = connect({ provider: id, key: KEY[id] }, null, async (url, o) => { n++; return settings(JSON.parse(o.body)) ? json(400, { error: { message: 'Level not supported' } }) : ANSWERS[id]('Yes.'); });
+    assert.equal(await ai.say(what), 'Yes.'); assert.equal(await ai.say(what), 'Yes.'); assert.equal(n, 3);
+    await assert.rejects(connect({ provider: id, key: KEY[id] }, null, async () => json(400, { error: { message: 'Strange thing' } })).say(what), /Strange thing/);
+  }
+});
+test('the check when connecting asks for real, so a valid key without credit or rights is noticed', async () => {
+  const check = (id, reply) => connect({ provider: id, key: KEY[id] }, null, async () => reply()).test(); await check('openai', () => ANSWERS.openai('ready'));
+  await assert.rejects(check('openai', () => json(429, { error: { type: 'insufficient_quota', code: 'insufficient_quota' } })), /ChatGPT subscription/);
+  await assert.rejects(check('openai', () => json(403, { error: { message: 'You have insufficient permissions for this operation. Missing scopes: model.request.' } })), (e) => e.code === 'scope');
+  await assert.rejects(check('grok', () => json(400, { code: 'invalid-argument', error: 'Incorrect API key provided.' })), (e) => e.code === 'key');
+  await assert.rejects(check('grok', () => json(403, { code: 'permission-denied', error: 'Your newly created team doesn’t have any credits yet.' })), (e) => e.code === 'credit');
+});
+test('fast models answer without thinking first; others get a level they know', () => {
+  const level = (id, model, tier) => { const b = PROVIDERS[id].ask({ model, tier, system: '', messages: [], max: 1 }).body; return b.reasoning?.effort ?? b.generationConfig.thinkingConfig.thinkingLevel; };
+  assert.deepEqual([level('gemini', 'gemini-3.5-flash-lite', 'quick'), level('gemini', 'gemini-3.8-flash', 'quick'), level('openai', 'gpt-6-luna', 'quick'), level('openai', 'gpt-6.2-sol', 'quick'), level('grok', 'grok-4.3', 'quick'), level('grok', 'grok-4.7', 'quick')], ['MINIMAL', 'LOW', 'none', 'low', 'none', 'low']);
 });

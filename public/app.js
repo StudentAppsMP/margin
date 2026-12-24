@@ -532,8 +532,8 @@ async function ask(t, q, byHand = false) {
       if (a.skip && run === t.runs) { t.skip = true; if (t.shown) { t.open--; if (byHand) toast('Nothing to answer in the last few sentences'); return drop(t); } }
     } catch (e) {
       if (ctl.signal.aborted) return;
-      if (!n && !e.permanent && !r.text && t.shown) { await new Promise((ok) => setTimeout(ok, 1000)); if (ctl.signal.aborted) return; continue; }
-      if (!r.text && t.shown) r.failed = e.permanent ? e.message : `${you.name} didn’t answer this one.`;
+      if (!n && !e.permanent && !e.wait && !r.text && t.shown) { await new Promise((ok) => setTimeout(ok, 1000)); if (ctl.signal.aborted) return; continue; }
+      if (!r.text && t.shown) r.failed = e.permanent || e.wait || e.code === 'odd' ? e.message : `${you.name} didn’t answer this one.`;
       else if (!r.text) t.sent = '';   // asked again once the question is complete
     }
     break;
@@ -549,7 +549,7 @@ async function leaveBehind() {
   const n = lecture.spoken() - t.mark; if (n < 4) return;
   const since = lecture.tail(n), go = () => { if (t.r.gone) return; t.r.gone = true; saveSoon(); renderAnswer(); };
   if (n >= CAP || LEAVES.test(since)) return go();
-  const k = t.checks ?? 0; if (k >= CHECKS.length || n < CHECKS[k] || !pacer.brain?.moved || pacer.blocked) return;
+  const k = t.checks ?? 0; if (k >= CHECKS.length || n < CHECKS[k] || !pacer.brain?.moved || pacer.brain.sparing || pacer.blocked) return;
   t.checks = CHECKS.filter((c) => c <= n).length;
   try { if (await pacer.brain.moved({ question: t.r.question || t.r.heard, since }, t.ctl.signal) && turn === t) go(); } catch { /* the word count decides */ }
 }
@@ -577,7 +577,7 @@ function answerNow() { if (!lecture.segments.length || lecture.replies.at(-1)?.p
 const GAP = 6000, SOON = 14, mend = { busy: false, at: 0, gap: GAP, timer: 0 };
 /** `paused`: the speaker has stopped for a moment, so what is there won't get any longer for now. */
 async function repair(paused = false) {
-  const brain = pacer.brain, l = lecture; if (!brain?.repair || pacer.blocked || mend.busy || !['live', 'stopping'].includes(phase)) return;
+  const brain = pacer.brain, l = lecture; if (!brain?.repair || brain.sparing || pacer.blocked || mend.busy || !['live', 'stopping'].includes(phase)) return;
   const early = mend.at + mend.gap - Date.now(); if (early > 0) { clearTimeout(mend.timer); mend.timer = setTimeout(() => repair(paused), early + 20); return; }
   const open = l.segments.slice(-6).filter((s) => !s.gap && s.count > (s.read ?? 0)).map((s) => ({ s, from: s.read ?? 0, words: s.text.split(/\s+/) }));
   const text = open.map((o) => o.words.slice(o.from).join(' ')).join('\n'), n = open.reduce((sum, o) => sum + o.words.length - o.from, 0);
@@ -596,13 +596,13 @@ async function repair(paused = false) {
   mend.busy = false; if (l === lecture && l.segments.some((s) => s.count > (s.read ?? 0) && !s.gap)) repair();
 }
 /* Every finished paragraph is read once for sense by a better model, with what came before and after it. */
-const PARAGRAPH = 38, proof = { busy: false, wait: 3000, until: 0 };
+const PARAGRAPH = 38, LONGER = 120, proof = { busy: false, wait: 3000, until: 0 };
 /** `all`: the lecture has stopped or paused, so the last words are read as well. */
 async function proofread(all = false) {
   const brain = pacer.brain, l = lecture; if (!brain?.proof || pacer.blocked || proof.busy || phase === 'idle' || Date.now() < proof.until) return;
   const said = l.segments.filter((s) => !s.gap && !s.cut && s.count), end = all || phase !== 'live' ? said.length : said.length - 1, open = []; let n = 0;
   for (const s of said.slice(0, end)) if (s.count > (s.proof ?? 0)) { if (open.length && n + s.count > 200) break; open.push(s); n += s.count; }
-  if (!n || (n < PARAGRAPH && !(all || phase !== 'live'))) return;
+  if (!n || (n < (brain.sparing ? LONGER : PARAGRAPH) && !(all || phase !== 'live'))) return;
   proof.busy = true; const counts = open.map((s) => s.count), first = said.indexOf(open[0]), text = open.map((s) => s.text).join('\n'), before = said.slice(0, first).map((s) => s.text).join(' ').slice(-900);
   const after = [...said.slice(said.indexOf(open.at(-1)) + 1).map((s) => s.text), l.partial?.text ?? ''].join(' ').trim().slice(0, 400);
   try {
@@ -648,7 +648,7 @@ async function reply() {
     const notes = [l.summary, ...l.terms.map((t) => `${t.term}: ${t.definition}`), ...l.replies.map((r) => `The professor asked: ${r.question || r.heard} Suggested answer: ${r.text}`)].filter(Boolean).join('\n');
     put(await talker().chat({ said: l.chat.map(({ you, text }) => ({ you, text })), live: busy(), course: place(l), subject: l.title || l.auto, earlier: (memory.summaries ?? []).join('\n'), notes, transcript: say }, ctl.signal, put));
     if (!m && !ctl.signal.aborted) throw new Error('empty');
-  } catch (e) { if (!ctl.signal.aborted) failed = e.permanent || e.wait ? e.message : `${you.name} didn’t answer.`; }
+  } catch (e) { if (!ctl.signal.aborted) failed = e.permanent || e.wait || e.code === 'odd' ? e.message : `${you.name} didn’t answer.`; }
   if (chatting === ctl) chatting = null; if (l === lecture) renderChat(); if (l === lecture) save();
 }
 const fit = () => { const t = $('line'); t.style.height = 'auto'; t.style.height = `${Math.min(140, t.scrollHeight)}px`; $('send').disabled = !chatting && !t.value.trim(); };

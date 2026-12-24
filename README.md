@@ -16,12 +16,17 @@ Captions work by themselves. Notes, answers and corrections come from an AI acco
 | Claude | API key | API key |
 | OpenAI | API key | your ChatGPT plan, or an API key |
 | Gemini | API key | API key |
+| Grok | API key | API key |
 
-Anthropic and Google don't let other apps use a Claude or Gemini subscription, so those need a key, which is paid by use. Google has a free tier. OpenAI allows open-source apps on your computer to use your ChatGPT plan.
+Anthropic and Google don't let other apps use a Claude or Gemini subscription, so those need a key, which is paid by use. Grok works with a key as well. OpenAI allows open-source apps on your computer to use your ChatGPT plan; an OpenAI key needs API credit, which a ChatGPT subscription doesn't include.
+
+Google has free keys, with a daily limit: about 20 requests for the better model and a few hundred for the light one. When the first is used up, Margin goes on with the light one and asks less often.
+
+Before it says **Successfully connected**, Margin asks the service a real question, so a key that is valid but not allowed to answer shows up at once, with the reason.
 
 On the website the key is kept in your browser and sent only to the service it belongs to. In the app the operating system encrypts it, and the page inside the app never sees it. There is no Margin server.
 
-The same place counts what has been used: this lecture, today, this month and in all, in tokens and at the service's list prices, by kind of work.
+The same place counts what has been used: this lecture, today, this month and in all, in tokens, by kind of work.
 
 ## Asking Margin
 
@@ -72,7 +77,7 @@ Ask before you transcribe a lecture. Some universities and countries require per
 | File | Job |
 | --- | --- |
 | `public/sources.js` | The microphone, and the ways to get words |
-| `public/providers.js` | Talking to Claude, OpenAI and Gemini: requests, prices, errors |
+| `public/providers.js` | Talking to Claude, OpenAI, Gemini and Grok: requests, prices, errors |
 | `public/account.js`, `public/usage.js` | Connecting an AI, and counting what it used |
 | `public/brain.js` | What the AI is asked to do, whichever one it is |
 | `app/` | The Mac and Windows app: window, encrypted keys, sign-in with ChatGPT |

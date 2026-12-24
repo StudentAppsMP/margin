@@ -15,6 +15,8 @@ export function brainOf(ai) {
   const say = (task, tier, system, messages, signal, onText) => ai.say({ task, tier, system, messages }, signal, onText);
   return {
     name: ai.name,
+    /** Few requests are left, so the ones that can be spared are left out. */
+    get sparing() { return Boolean(ai.sparing); },
     notes: async (body, signal, onDraft) => {
       const req = cleanRequest(body), text = await say('notes', 'best', NOTES, one(buildInput(req)), signal, drafts(req, onDraft));
       let raw; try { raw = readJson(text); } catch { throw fail('unreadable', `${ai.name} didn’t answer. Trying again shortly; captions carry on.`); }
