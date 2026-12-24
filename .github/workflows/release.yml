@@ -31,7 +31,8 @@ jobs:
             dist/*.dmg
           if-no-files-found: error
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    # Also when one of the two builds is late or fails: running it again adds the missing app.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
     needs: build
     runs-on: ubuntu-latest
     steps:
