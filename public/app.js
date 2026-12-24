@@ -3,7 +3,7 @@ import { Lecture, LINGER, Pacer, clock, countWords, courseMarkdown, courseMemory
 import { Typer } from './typer.js';
 import { PageSource, DictationSource, BrowserSource } from './sources.js';
 import { viewersClaude } from './brain.js';
-import { findApp } from './download.js';
+import { AppDownload } from './download.js';
 import { account } from './account.js';
 import { Ear, LEAVES, distance, readAnswer } from './quick.js';
 import { norm } from './insights.js';
@@ -103,7 +103,11 @@ async function detect() {
     window.claude.use('dictation').then((d) => { if (d) { choices.dictation = { api: d }; if (phase === 'idle' || phase === 'done') chooseEngine(); } });
     const a = store.get('asked'); if (a && Date.now() - a.at < 60000 && phase !== 'live') trouble = { title: 'Press Start once more', body: 'If you just allowed the microphone, Margin is ready to listen now.' };
   } else {
-    if (!you.app) findApp().then((a) => { you.offer(a); $('getapp').hidden = !a.system; $('getapp').querySelector('small').textContent = a.url ? '' : 'soon'; $('getapp').onclick = () => { if (!a.url) return toast('The app can be downloaded here soon'); el('a', { href: a.url, target: '_blank', rel: 'noreferrer' }).click(); toast(a.system === 'win' ? 'If Windows warns you, choose More info, then Run anyway' : 'Open the file and drag Margin to Applications'); }; });
+    if (!you.app) {
+      const get = new AppDownload({ save: ({ name, blob }) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); },
+        changed() { you.offer(get); $('getapp').querySelector('small').textContent = get.state === 'busy' ? get.label : ''; if (get.state === 'done') toast(get.system === 'win' ? 'Open the file. If Windows warns you, choose More info, then Run anyway' : 'Open the file and drag Margin to Applications'); if (get.state === 'failed') toast('The download stopped. Check your connection and try again'); } });
+      you.offer(get); $('getapp').hidden = !get.system; $('getapp').onclick = () => get.start();
+    }
     you.load().finally(() => { known = true; renderNotes(); });
     choices = { page: await hasEngine() && {}, browser: spoken }; chooseEngine();
   }

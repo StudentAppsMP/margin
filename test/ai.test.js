@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PROVIDERS, connect, cost, diagnose } from '../public/providers.js';
 import { Usage, dayOf, money, tokens } from '../public/usage.js';
-import { fileFor, findApp } from '../public/download.js';
+import { AppDownload, fetchApp, kindOf, systemOf } from '../public/download.js';
 import { brainOf } from '../public/brain.js';
 import { Accounts } from '../app/accounts.js';
 import { Grok } from '../app/grok.js';
@@ -179,8 +179,12 @@ test('Grok on a plan: a limit, a lost login and a refusal are told apart', { ski
     const b = build(`console.log(JSON.stringify({ type: 'error', message: '${said}' })); process.exit(1)`), ai = connect({ provider: 'grok', base: 'http://m', plan: true }, null, (url, o) => b.grok.ask(o.body)); await assert.rejects(ai.say(what), (e) => e.code === code && e.message.length > 20);
   }
 });
-test('the download fits the computer, and there is none before a release', async () => {
-  const at = 'https://github.com/eednnwjennkdjwr/margin/releases/download/v2.0.0/', files = ['Margin-mac-arm64.dmg', 'Margin-mac-x64.dmg', 'Margin-Setup.exe'].map((name) => ({ name, browser_download_url: at + name })), win = { userAgent: 'Mozilla/5.0 (Windows NT 10.0)' };
-  assert.equal(fileFor(files, 'win'), `${at}Margin-Setup.exe`); assert.equal(fileFor(files, 'mac'), `${at}Margin-mac-arm64.dmg`); assert.equal(fileFor(files, 'mac', 'x86'), `${at}Margin-mac-x64.dmg`); assert.equal(fileFor([{ name: 'a.exe', browser_download_url: 'https://example.com/a.exe' }], 'win'), null);
-  assert.equal((await findApp(win, async () => json(200, { assets: files }))).url, `${at}Margin-Setup.exe`); assert.equal((await findApp(win, async () => json(404, {}))).url, null); assert.match((await findApp(win, async () => json(403, {}))).url, /releases\/latest/); assert.equal((await findApp({ userAgent: 'iPhone Mobile' }, null)).system, null);
+test('the app comes in parts and is only handed over when it is whole', async () => {
+  const bytes = Buffer.from('the whole app'), sha256 = createHash('sha256').update(bytes).digest('hex'), list = { win: { name: 'Margin-Setup.exe', size: bytes.length, sha256, parts: ['a', 'b'] } };
+  const from = (b) => async (url) => (url.endsWith('files.json') ? json(200, list) : new Response(url.endsWith('/a') ? bytes.subarray(0, 5) : b)), steps = [], nav = { userAgent: 'Mozilla/5.0 (Windows NT 10.0)' };
+  const file = await fetchApp('win', (s) => steps.push(s), from(bytes.subarray(5))); assert.equal(await file.blob.text(), 'the whole app'); assert.equal(steps.at(-1), 1);
+  await assert.rejects(fetchApp('win', undefined, from(bytes.subarray(6)))); await assert.rejects(fetchApp('win', undefined, from(Buffer.from('XXXXXXXX'))));
+  const saved = [], d = new AppDownload({ nav, get: from(bytes.subarray(5)), save: (f) => saved.push(f.name), changed() {} }); await d.start(); assert.deepEqual([d.state, saved], ['done', ['Margin-Setup.exe']]);
+  const f = new AppDownload({ nav, get: async () => json(404, {}), save: () => assert.fail(), changed() {} }); await f.start(); assert.equal(f.label, 'Try again');
+  assert.equal(await kindOf({ userAgent: 'Macintosh' }), 'arm'); assert.equal(await kindOf({ userAgent: 'Macintosh', userAgentData: { getHighEntropyValues: async () => ({ architecture: 'x86' }) } }), 'x86'); assert.equal(systemOf({ userAgent: 'iPhone Mobile' }), null);
 });

@@ -18,7 +18,7 @@ The transcript works without any account. AI notes, answers and corrections need
 | Grok | xAI API key | log in with your SuperGrok or X Premium plan, or an API key |
 | Gemini | API key | API key |
 
-These are the ways each company allows. OpenAI lets [open-source apps on your computer](https://developers.openai.com/siwc/token-sharing-open-source) use your ChatGPT plan, but not websites like this one. Anthropic doesn't let other apps use a Claude plan, so that login leads to Margin's page on claude.ai. xAI's login comes with its free program [Grok Build](https://docs.grok.com/build/overview), which has a mode for other apps: install it once, and Margin asks it questions with everything but writing text switched off. An API key is billed separately from any plan. Google also has free Gemini keys, with a daily limit: when the better model's share is used up, or it is slow to start, Margin goes on with the light one.
+These are the ways each company allows. OpenAI lets [open-source apps on your computer](https://developers.openai.com/siwc/token-sharing-open-source) use your ChatGPT plan, but websites only with its approval. Anthropic doesn't let other apps use a Claude plan, so that login leads to Margin's page on claude.ai. xAI's login comes with its free program [Grok Build](https://docs.grok.com/build/overview), which has a mode for other apps: install it once, and Margin asks it questions with everything but writing text switched off. An API key is billed separately from any plan. Google also has free Gemini keys, with a daily limit: when the better model's share is used up, or it is slow to start, Margin goes on with the light one.
 
 Before it says **Successfully connected**, Margin asks the service a real question, so an account that is valid but not allowed to answer shows up at once, with the reason.
 
@@ -75,7 +75,7 @@ Ask before you transcribe a lecture. Some universities and countries require per
 | File | Job |
 | --- | --- |
 | `public/sources.js` | The microphone, and the ways to get words |
-| `public/download.js` | Finds the app for the visitor's computer on the Releases page |
+| `public/download.js` | Downloads the app for the visitor's computer from the `downloads` branch |
 | `app/grok.js` | Grok on the person's plan, through Grok Build |
 | `public/providers.js` | Talking to Claude, OpenAI, Gemini and Grok: requests, prices, errors |
 | `public/account.js`, `public/usage.js` | Connecting an AI, and counting what it used |
