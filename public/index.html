@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Margin lecture companion</title>
+<meta name="claude:search" content="A live lecture companion. Press Start listening and it writes what the professor says, letter by letter, and puts misheard words right. When the professor asks a question aloud, the best answer appears at once. Notes explain core concepts in plain words, and a Best question button shows the one question most worth asking. A chat beside the notes takes questions about the lecture. It keeps listening while another app is in front. Course folders download as Markdown. A counter shows how much of the connected AI has been used. The look changes with the season, or one of sixteen can be picked. Also known as a live transcript, lecture notes or captioning app.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Live captions, instant answers and plain explanations, while the lecture is still going.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-touch.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b2621">
+<link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="app.js">
+<link rel="modulepreload" href="lecture.js">
+<link rel="modulepreload" href="insights.js">
+<link rel="modulepreload" href="quick.js">
+<link rel="modulepreload" href="typer.js">
+<link rel="modulepreload" href="sources.js">
+<link rel="modulepreload" href="brain.js">
+<link rel="modulepreload" href="account.js">
+<link rel="modulepreload" href="providers.js">
+<link rel="modulepreload" href="usage.js">
+<link rel="modulepreload" href="scenes.js">
+<link rel="modulepreload" href="full.js">
+<link rel="modulepreload" href="chat.js">
+<link rel="modulepreload" href="cut.js">
+<link rel="modulepreload" href="pick.js">
+<link rel="modulepreload" href="settle.js">
+<link rel="modulepreload" href="maths.js">
+<link rel="modulepreload" href="study.js">
+<link rel="modulepreload" href="terms.js">
+<link rel="modulepreload" href="alive.js">
+<script src="look.js"></script>
+</head>
+<body data-view="idle">
+<svg hidden><defs>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="2.500"/><path d="M9.500 4.500v15"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="11" height="11" rx="2.500"/><path d="M15.500 5.500a2 2 0 0 0-2-1h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 1 2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7.500h14M10 7V4.500h4V7M7 7.500l.8 12h8.400l.8-12"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4.500v11M7.500 11.500l4.500 4.500 4.500-4.500M5 19.500h14"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+<symbol id="i-less" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></symbol>
+<symbol id="i-look" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16c1.400 0 2-.8 2-1.800 0-1.500-1.200-1.700-1.200-2.900 0-.9.700-1.500 1.700-1.500H17a3 3 0 0 0 3-3C20 7 16.500 4 12 4Z"/><path d="M8 11.500h.01M11 8h.01M15 8.500h.01"/></symbol>
+<symbol id="i-keys" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.500"/><path d="M7 10h.01M10.300 10h.01M13.700 10h.01M17 10h.01M8.500 14h7"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4.500h6l-.8 6 3.300 3.500h-11l3.300-3.500ZM12 14v6"/></symbol>
+<symbol id="i-ask" viewBox="0 0 24 24"><path d="M5 5.500h14a1.500 1.500 0 0 1 1.500 1.500v8.500a1.500 1.500 0 0 1-1.500 1.500h-6.500L8 20.500V17H5a1.500 1.500 0 0 1-1.500-1.500V7A1.500 1.500 0 0 1 5 5.500Z"/><path d="M10.200 9.600a1.900 1.900 0 1 1 2.700 1.700c-.6.300-.9.600-.9 1.200M12 14.400h.01"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4.500 10.800 12 4.500l7.500 6.300V19a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1ZM9.500 20v-5.500a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V20"/></symbol>
+<symbol id="i-course" viewBox="0 0 24 24"><path d="M3.500 7A1.500 1.500 0 0 1 5 5.500h4.200l2 2.500H19A1.500 1.500 0 0 1 20.500 9.500v8A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500Z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.500l1.300 2.600 2.800-.7.900 2.800 2.800.9-.7 2.800 2.400 1.400-2.400 1.500.7 2.700-2.800.9-.9 2.800-2.800-.7L12 20.500l-1.300-2-2.800.7-.9-2.800-2.800-.9.700-2.700L2.500 11.300l2.400-1.400-.7-2.800 2.800-.9.900-2.800 2.800.7Z" transform="translate(1.200 1.200)scale(.9)"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.500C10 5 7 4.700 4 5v13.500c3-.3 6 0 8 1.500 2-1.500 5-1.800 8-1.500V5c-3-.3-6 0-8 1.500ZM12 6.500V20"/></symbol>
+<symbol id="i-app" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2.500"/><path d="M12 8.500v6M9.300 12l2.700 2.700 2.700-2.700"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="m14.500 6.500-5.500 5.500 5.500 5.500"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="m9.500 6.500 5.500 5.500-5.500 5.500"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3.500 5.500 13.500H11l-.5 7L18.500 10H13Z"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5.500h14a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500h-7L7.500 21v-3.500H5A1.500 1.500 0 0 1 3.500 16V7A1.500 1.500 0 0 1 5 5.500Z"/><path d="M8 10h8M8 13.500h5"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></symbol>
+<symbol id="i-halt" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.500" fill="currentColor"/></symbol>
+<symbol id="i-cap" viewBox="0 0 24 24"><path d="M12 5 2.500 9.500 12 14l9.500-4.500ZM6.500 11.500V16c1.500 1.500 3.300 2.200 5.500 2.200s4-.7 5.500-2.200v-4.500M21.500 9.500V15"/></symbol>
+<symbol id="i-aa" viewBox="0 0 24 24"><path d="M3 18.500 8.300 5.500l5.300 13M4.900 14h6.800M14.800 18.500l3.100-7.700 3.100 7.700M15.900 15.900h4"/></symbol>
+</defs></svg>
+
+<div id="scrim"></div>
+<aside id="side" aria-label="Courses">
+  <div class="brand"><span id="logo"></span><b>Margin</b><button class="icon" id="fold" aria-label="Hide sidebar"><svg><use href="#i-panel"/></svg></button></div>
+  <button class="nav" id="new"><svg><use href="#i-home"/></svg>Home</button>
+  <div class="label"><h2>Your courses</h2><button class="icon" id="addcourse" aria-label="Add a course"><svg><use href="#i-plus"/></svg></button></div>
+  <div id="courses"></div>
+  <div class="foot">
+    <div id="engine" hidden><p><b></b><span></span></p><i><b></b></i></div>
+    <button class="nav" id="install" hidden><svg><use href="#i-app"/></svg><span>Install as an app</span></button>
+    <a class="nav" id="getapp" href="https://github.com/eednnwjennkdjwr/margin/releases/latest" target="_blank" rel="noreferrer" hidden><svg><use href="#i-down"/></svg>Mac and Windows app</a>
+    <button class="nav" id="youai"><svg><use href="#i-bolt"/></svg><span></span><small></small></button>
+    <button class="nav" id="field2"><svg><use href="#i-cap"/></svg>Program and subject</button>
+    <button class="nav" id="keys"><svg><use href="#i-keys"/></svg>Shortcuts</button>
+    <button class="nav" id="settings"><svg><use href="#i-gear"/></svg>Settings</button>
+    <claude-share></claude-share>
+  </div>
+</aside>
+
+<main>
+  <div id="scene" aria-hidden="true"></div>
+  <div id="tools">
+    <button class="icon" id="menu" aria-label="Show the sidebar"><svg><use href="#i-menu"/></svg></button>
+    <label id="find"><svg><use href="#i-search"/></svg><span class="sr">Search your lectures</span><input id="search" type="search" autocomplete="off" placeholder="Search your lectures"><kbd>Ctrl K</kbd></label>
+    <button class="icon tile" id="getcourse" aria-label="Download these notes" title="Download these notes"><svg><use href="#i-down"/></svg></button>
+    <button class="icon tile" id="aa" aria-label="Text size" title="Text size: small, medium or large (Z)"><svg><use href="#i-aa"/></svg></button>
+    <button class="icon tile" id="full" hidden aria-label="Full screen" title="Full screen"><svg><use href="#i-full"/></svg></button>
+    <button class="icon tile" id="looks" aria-label="Change the look" title="Change the look"><svg><use href="#i-look"/></svg></button>
+  </div>
+  <header id="top">
+    <div id="hello"><p id="greet"></p><h1></h1><div id="manage"><button class="mini" id="rename">Rename</button><button class="mini" id="remove">Delete</button></div></div>
+    <section id="bar" aria-label="Lecture">
+      <svg id="barmark"><use href="#i-book"/></svg>
+      <input id="title" autocomplete="off" maxlength="160" placeholder="What is today’s lecture about?" aria-label="Lecture topic">
+      <label class="pick" id="coursebox"><span class="sr">Course</span><select id="course"></select></label>
+      <div class="ctl" id="ctl"><button id="start" class="go"><i class="spin" aria-hidden="true"></i><span>Start listening</span></button><button id="pause" disabled>Pause</button><button id="stop" disabled>Stop</button></div>
+    </section>
+    <p id="about"><time id="when"></time><span id="desc"></span></p>
+    <button id="field" title="Your program and the subject of this lecture"><svg><use href="#i-cap"/></svg><span></span><svg class="more"><use href="#i-next"/></svg></button>
+  </header>
+  <div id="notes" aria-live="polite"></div>
+
+  <section id="intro">
+    <p id="hint"><span></span> <button id="change">Change</button></p>
+    <div id="empty"><div id="hero"></div><h2>Your lectures start here</h2><p>Press Start listening when the professor begins. Every lecture you record is kept here with its notes, answers and transcript.</p></div>
+    <div id="shelf"><h2></h2><div id="list"></div></div>
+  </section>
+
+  <div id="stage">
+    <div id="left">
+      <section id="answer" aria-label="Answer to the latest question"></section>
+      <section id="cards" aria-label="Notes" tabindex="-1"><div id="now"></div></section>
+    </div>
+    <div id="right">
+    <section id="transcript" aria-label="Live transcript">
+      <div class="head"><h2>Live transcript</h2><button class="icon" id="wipe" hidden aria-label="Delete the whole transcript" title="Delete the whole transcript"><svg><use href="#i-trash"/></svg></button><button class="icon" id="grow" aria-expanded="false" aria-label="Show more of the transcript" title="Show more of the transcript (T)"><svg><use href="#i-full"/></svg></button></div>
+      <p id="slow" hidden><span></span> <button class="mini" id="faster">Switch</button></p>
+      <div id="scroll" tabindex="0"><ol id="segs"></ol><p id="wait"></p></div>
+      <button id="follow" hidden>Back to live</button>
+    </section>
+    </div>
+  </div>
+  <section id="chat" aria-label="Chat about this lecture">
+    <div class="head"><h2>Ask Margin</h2><button class="mini" id="chatclear" hidden>Clear</button><button class="icon" id="chatclose" aria-label="Close the chat"><svg><use href="#i-x"/></svg></button></div>
+    <div id="log" aria-live="polite"></div>
+    <form id="say"><textarea id="line" rows="1" maxlength="3000" placeholder="Ask about the lecture" aria-label="Ask about the lecture"></textarea><button id="send" aria-label="Send" disabled><svg><use href="#i-send"/></svg></button></form>
+  </section>
+
+  <footer id="dock" aria-label="Session">
+    <div id="mic" role="status"><i class="wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i><b id="state">Mic off</b><time id="time">0:00</time></div>
+    <button id="ask" aria-expanded="false" aria-controls="best"><svg><use href="#i-ask"/></svg><span><i class="wide">Best question</i><i class="slim">Question</i></span></button>
+    <button class="soft" id="chatopen" aria-expanded="false" aria-controls="chat"><svg><use href="#i-chat"/></svg><span><i class="wide">Ask Margin</i><i class="slim">Ask</i></span></button>
+    <section id="best" aria-label="Best question to ask now" aria-live="polite" hidden></section>
+  </footer>
+</main>
+
+<dialog id="looker" aria-labelledby="looker-h"><form method="dialog"><h2 id="looker-h">Choose a look</h2><label class="switch"><input type="checkbox" id="auto" role="switch"><i aria-hidden="true"></i><span>Change with the season</span></label><h3>Seasons</h3><div class="lookgrid"></div><h3>All year</h3><div class="lookgrid"></div><div class="ctl"><button class="go">Done</button></div></form></dialog>
+<dialog id="studies" aria-labelledby="studies-h"><form method="dialog"><h2 id="studies-h">What are you studying?</h2><p>Margin then knows the names, theories and terms to expect, and puts them right when they’re misheard.</p>
+  <h3 id="prog-h">Your program</h3><div id="programs" role="group" aria-labelledby="prog-h"></div>
+  <div id="subjectbox" hidden><h3 id="subj-h">Subject of this lecture</h3><div id="subjects" role="group" aria-labelledby="subj-h"></div></div>
+  <details id="wordlist" hidden><summary></summary><div></div></details>
+  <p id="studies-msg" role="status"></p><div class="ctl"><button class="go">Done</button></div></form></dialog>
+<dialog id="setter" aria-labelledby="setter-h"><form method="dialog"><h2 id="setter-h">Settings</h2>
+  <label class="set" id="enginebox"><span><b>Listening</b><small id="enginehow"></small></span><select id="enginepick"></select></label>
+  <label class="set"><span><b>Lecture language</b></span><select id="lang"></select></label>
+  <fieldset id="sizes"><legend>Text size</legend></fieldset>
+  <p id="privacy"></p><p class="fine">English captions on this device: Kroko ASR by Banafo, CC-BY-SA.</p>
+  <div class="ctl"><button class="go">Done</button></div></form></dialog>
+<dialog id="account" aria-labelledby="account-h"><form method="dialog"><h2 id="account-h">Your AI</h2>
+  <div id="who"></div>
+  <div id="pickai" hidden><div id="services" role="group" aria-label="AI service"></div>
+    <div id="aiform" hidden><button type="button" class="go" id="signin">Continue with ChatGPT</button><p id="orkey">Or use an API key:</p>
+      <div class="key"><input id="aikey" type="password" autocomplete="off" spellcheck="false" maxlength="400"><button class="go" id="joinai"><i class="spin" aria-hidden="true"></i><span>Connect</span></button></div>
+      <p id="aimsg" role="alert"></p><p id="aihelp"></p>
+      <label class="switch" id="keep"><input type="checkbox" id="keepkey" role="switch" checked><i aria-hidden="true"></i><span>Remember the key in this browser</span></label></div></div>
+  <section id="spent" hidden><h3>Used</h3><div id="sums"></div><div id="tasksbox"><h3>This month, by kind of work</h3><div id="tasks"></div></div><p class="fine" id="usefine"></p><p id="manage" hidden><a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">Manage usage in ChatGPT</a></p></section>
+  <div class="ctl"><button type="button" class="mini" id="clearuse">Clear the counter</button><button class="go">Done</button></div></form></dialog>
+<dialog id="keyer" aria-labelledby="keyer-h"><form method="dialog"><h2 id="keyer-h">Keyboard shortcuts</h2><dl id="keylist"></dl><div class="ctl"><button class="go">Done</button></div></form></dialog>
+<dialog id="namer"><form method="dialog"><h2 id="namer-h">Add a course</h2><input id="cname" maxlength="60" autocomplete="off" placeholder="Course name" aria-label="Course name"><div class="ctl"><button type="button" id="cancel">Cancel</button><button class="go" id="savecourse">Save</button></div></form></dialog>
+<div id="toast" role="status"></div>
+<button id="cut" hidden><svg><use href="#i-trash"/></svg>Delete</button>
+<script type="module" src="app.js"></script>
+</body>
+</html>

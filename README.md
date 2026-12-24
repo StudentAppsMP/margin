@@ -1,0 +1,118 @@
+# Margin
+
+Answers the professor's questions, explains core concepts and corrects the transcript while a lecture is still going. The transcript is written letter by letter beside the notes. **Best question** (or Q) shows the one question most worth asking at that moment.
+
+## Get it
+
+- **Mac and Windows app:** download it from the [Releases page](../../releases/latest). The app isn't signed by Apple or Microsoft, so the first start needs one more step. Windows: **More info**, then **Run anyway**. Mac: open it once, then **System Settings, Privacy & Security, Open Anyway**.
+- **Website:** open it in Chrome or Edge, on a laptop or a phone. **Install as an app** in the sidebar gives it a window of its own.
+
+## Your own AI
+
+Captions work by themselves. Notes, answers and corrections come from an AI account of yours, which you connect under **Connect your AI**:
+
+| | Website | Mac and Windows app |
+| --- | --- | --- |
+| Claude | API key | API key |
+| OpenAI | API key | your ChatGPT plan, or an API key |
+| Gemini | API key | API key |
+
+Anthropic and Google don't let other apps use a Claude or Gemini subscription, so those need a key, which is paid by use. Google has a free tier. OpenAI allows open-source apps on your computer to use your ChatGPT plan.
+
+On the website the key is kept in your browser and sent only to the service it belongs to. In the app the operating system encrypts it, and the page inside the app never sees it. There is no Margin server.
+
+The same place counts what has been used: this lecture, today, this month and in all, in tokens and at the service's list prices, by kind of work.
+
+## Asking Margin
+
+**Ask Margin** (or C) is a chat beside the notes. It knows this lecture's transcript, notes and answers, and says when something comes from general knowledge instead. Its answers can link to a moment in the lecture. The chat is saved with the lecture and is part of its download. The transcript above it stays small; press T or the corner button to see more of it.
+
+## Program and subject
+
+**Program and subject**, below the title, tell Margin which words to expect. It knows eight Luiss programs, 21 subjects and about 8,600 names, theories and terms, English, Italian and Latin. When one is misheard, it is put right in the page as the words come in, without waiting for the AI, and the AI gets the likeliest candidates for what is less clear. Pressing a corrected word brings back what was heard. Choosing the subject works better than "All subjects". The subject is remembered for each course. The mishearings were learnt by having three computer voices read the difficult terms to the recogniser; for lectures in another language than English only names are put right this way.
+
+To delete something from a transcript, select the words and press **Delete**, during a lecture or afterwards. In the opened transcript each passage also has a bin, and the bin at the top deletes the whole transcript but keeps the notes. When words or a passage are deleted, notes, questions, answers and chat messages that repeat them are deleted too. This is matched by wording, so check the notes if it matters. Undo stays on screen for eight seconds. Copies you already downloaded don't change.
+
+## Formulas
+
+Notes, answers and the chat write maths properly: superscripts, fractions, roots, sums and Greek letters. A formula the professor says aloud, such as "U is equal to X squared plus Y", is set as a formula in the transcript once the passage is finished; point at it to read the words. Downloads keep the LaTeX between dollar signs, which Obsidian, Notion and others show as maths.
+
+## Answers and corrections
+
+Misheard words are put right from what the lecture is about, usually within two seconds and while the professor is still talking: in a lecture on Cobb-Douglas, "the YouTube function" becomes "the utility function". Click a corrected word to see or restore what was heard.
+
+When the professor asks the room a question, **Answer** shows a short answer to it from a fast model, which is begun while the question is still being asked. It leaves the card when the professor answers it or moves on; the arrows bring it back. The thorough model checks it a little later and improves it, or replaces it with the professor's own answer. Press A for an answer to whatever was asked last, and the arrows for earlier questions.
+
+A word is only replaced by one that sounds alike, and numbers are never changed.
+
+## While you do something else
+
+On a laptop Margin keeps listening when another tab or app is in front. Keep its tab open and the laptop awake. Phones may take the microphone away from a web page when you switch apps; Margin then carries on when you return and marks how much was missed.
+
+## Courses
+
+Add a course in the sidebar and pick it before you press Start. Margin keeps a short record of what each lecture explained or answered, and gives it to the AI in later lectures of that course, so those questions aren't suggested again. Deleting a course keeps its lectures. **Download notes** saves every lecture of a course, with notes, questions and full transcripts, as one Markdown file.
+
+Pause a lecture to look at another one, then press **Go back to it**. A question stays for one more minute after the professor changes topic. Press ? for keyboard shortcuts.
+
+**Change the look** offers eight seasonal looks and eight for all year. By default the look follows the calendar. The dates are in `public/look.js`, the pictures in `public/scenes.js`, and the colours at the top of `public/style.css`.
+
+## What happens to your data
+
+- **Audio** in English is recognised on your device and goes nowhere. For other languages the website uses the recogniser of Chrome or Edge, which sends audio to the browser's maker. The app has no such recogniser, so it understands English only.
+- **Transcript text** is sent to the AI you connected: the newest passages, a few before them, a running summary, and what earlier lectures in the same course already covered. What a service does with it is up to its terms; Google may use what is sent with a free key to improve its products.
+- **The speech model** of the website is downloaded from Hugging Face on the first visit and then kept in the browser.
+- **Deleted parts** of a transcript leave this browser's storage at once and are not sent to the AI again. What was already sent can't be called back.
+- **Finished lectures** are saved as text in your browser only. Delete them from the course page.
+
+Ask before you transcribe a lecture. Some universities and countries require permission.
+
+## How it works
+
+| File | Job |
+| --- | --- |
+| `public/sources.js` | The microphone, and the ways to get words |
+| `public/providers.js` | Talking to Claude, OpenAI and Gemini: requests, prices, errors |
+| `public/account.js`, `public/usage.js` | Connecting an AI, and counting what it used |
+| `public/brain.js` | What the AI is asked to do, whichever one it is |
+| `app/` | The Mac and Windows app: window, encrypted keys, sign-in with ChatGPT |
+| `server.js`, `scripts/site.js` | Trying the page on this computer, and making the website |
+| `public/listen.js`, `public/engine/` | The recogniser that runs inside the page |
+| `words/luiss.md` | The programs, their subjects and the words of each. Edit it, then run `npm run words` |
+| `public/terms.js`, `public/study.js` | Finding those words when they were misheard, and the choice of program and subject |
+| `public/cut.js` | Deleting from a transcript, and from the notes what rests on it |
+| `public/lecture.js` | Transcript, questions, and when to ask the AI |
+| `public/full.js` | Filling the whole screen (F) |
+| `public/chat.js` | What the chat sends to the AI, and how its answer is read |
+| `public/pick.js` | The menus |
+| `public/maths.js`, `public/maths/` | Finding and setting formulas |
+| `public/alive.js` | The moving start page of each look. It stops during a lecture |
+| `public/settle.js` | Updates a card without rebuilding it, so nothing flickers |
+| `public/quick.js` | Noticing a question, the fast answer, and the fast repair of unsure words |
+| `public/insights.js` | The prompt, and the checks on every answer |
+
+The AI is first asked for notes after about 20 finished words, then after about 110 new ones, at most every 45 seconds. Words that were heard badly are checked by a fast model within seconds. After that every finished paragraph is read for sense by a better one. An explanation that cites a passage that doesn't exist, or a question quoting something the professor never said, is dropped. The models are named at the top of each service in `public/providers.js`.
+
+## Work on it
+
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+```
+npm install
+npm run page-engine   # once: gets the speech recogniser, about 86 MB
+npm start             # the page at http://localhost:4780
+npm run app           # the same in the app
+npm test
+npm run site          # makes site/, for any static host
+npm run dist          # makes the installer for the system you are on
+```
+
+Pushing a tag such as `v2.0.0` builds the Windows and Mac apps on GitHub and puts them on the Releases page.
+
+## Credits
+
+The recogniser inside the page is [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with the English community model from [Kroko ASR](https://huggingface.co/Banafo/Kroko-ASR) by Banafo (CC-BY-SA).
+
+Formulas are set by [Temml](https://temml.org) (MIT) in the STIX Two Math font (SIL Open Font License).
+
+The ordinary English words in `words/common.txt` come from SCOWL, Copyright 2000-2016 Kevin Atkinson; see `words/COPYRIGHT-wordlist.txt`.

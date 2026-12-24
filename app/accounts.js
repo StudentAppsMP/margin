@@ -1,0 +1,60 @@
+// Keeps the person's keys and logins, encrypted by the operating system, and sends the page's requests on with the right one.
+// The page can only reach the few addresses named here, and never gets to see a key.
+import { existsSync } from 'node:fs';
+import { readFile, rename, writeFile } from 'node:fs/promises';
+import { PROVIDERS, diagnose } from '../public/providers.js';
+
+const MAY = {
+  claude: { GET: /^\/v1\/models$/, POST: /^\/v1\/messages$/ },
+  openai: { GET: /^\/v1\/models$/, POST: /^\/v1\/responses$/ },
+  gemini: { GET: /^\/v1beta\/models$/, POST: /^\/v1beta\/models\/[\w.-]+:streamGenerateContent$/ },
+};
+const answer = (status, code) => new Response(JSON.stringify({ error: { code } }), { status, headers: { 'Content-Type': 'application/json' } });
+
+/** `lock`: { encrypt(text) gives a Buffer, decrypt(Buffer) gives the text }, both later. Call open() first. */
+export class Accounts {
+  constructor({ file, lock, get = fetch }) { Object.assign(this, { file, lock, get }); this.data = { keys: {}, active: null }; this.saved = Promise.resolve(); this.box = { get: () => this.data.chatgpt, set: (v) => { this.data.chatgpt = v; return this.write(); } }; }
+  async open() { try { if (existsSync(this.file)) this.data = JSON.parse(await this.lock.decrypt(await readFile(this.file))); } catch { /* from another computer or user: it can't be opened, so start anew */ } return this; }
+  /** One after the other, and beside the old file first, so that a crash never leaves half a file. */
+  write() {
+    const text = JSON.stringify(this.data), next = `${this.file}.new`;
+    const done = this.saved.catch(() => {}).then(async () => { await writeFile(next, await this.lock.encrypt(text), { mode: 0o600 }); await rename(next, this.file); });
+    this.saved = done; done.catch(() => {}); return done;
+  }
+
+  /** What the page may know. */
+  status() {
+    const on = Object.fromEntries(Object.keys(this.data.keys).map((id) => [id, { by: 'key' }]));
+    if (this.chatgpt?.on) on.openai = { by: 'plan', who: this.chatgpt.who };
+    return { on, active: on[this.data.active] ? this.data.active : null };
+  }
+  async connect(id, key) {
+    const p = PROVIDERS[id]; if (!p || typeof key !== 'string' || !p.looks.test(key)) return { error: 'key' };
+    let r; try { r = await this.get(p.site + p.list, { headers: p.head(key) }); } catch { return { error: 'offline' }; }
+    if (!r.ok) return { error: diagnose(r.status, await r.json().catch(() => ({}))) };
+    if (id === 'openai' && this.chatgpt?.on) await this.chatgpt.signOut();
+    this.data.keys[id] = key; return this.settle(id);
+  }
+  async signIn() {
+    try { await this.chatgpt.signIn(); } catch (e) { return { error: ['denied', 'cancelled', 'timeout'].includes(e.code) ? e.code : 'down' }; }
+    delete this.data.keys.openai; return this.settle('openai');
+  }
+  async settle(id) { try { return await this.choose(id); } catch { delete this.data.keys[id]; if (id === 'openai') this.chatgpt?.forget(); this.data.active = null; return { error: 'keep' }; } }
+  async choose(id) { if (PROVIDERS[id]) { this.data.active = id; await this.write(); } return this.status(); }
+  async disconnect(id) {
+    let kept = false; if (id === 'openai' && this.chatgpt?.on) kept = !(await this.chatgpt.signOut());
+    delete this.data.keys[id]; if (this.data.active === id) this.data.active = null; await this.write().catch(() => {}); return { ...this.status(), kept };
+  }
+
+  /** `path`: what follows the service's name, such as /v1/messages. */
+  async relay(id, path, query, request) {
+    if (!MAY[id]?.[request.method]?.test(path)) return answer(404, 'not_allowed');
+    const p = PROVIDERS[id], plan = id === 'openai' && this.chatgpt?.on, body = request.method === 'POST' ? await request.text() : undefined, beta = request.headers.get('anthropic-beta');
+    const go = async (key) => { const { 'anthropic-dangerous-direct-browser-access': _, ...head } = p.head(key); return this.get(p.site + path + query, { method: request.method, body, signal: request.signal, redirect: 'error', headers: { ...head, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(id === 'claude' && beta ? { 'anthropic-beta': beta } : {}) } }); };
+    try {
+      let key = plan ? await this.chatgpt.token() : this.data.keys[id]; if (!key) return answer(401, 'signed_out');
+      let r = await go(key); if (plan && r.status === 401) { key = await this.chatgpt.token(key); r = await go(key); }
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('content-type') ?? 'text/event-stream', 'Cache-Control': 'no-store' } });
+    } catch (e) { return e.code === 'signed_out' ? answer(401, 'signed_out') : answer(502, 'offline'); }
+  }
+}

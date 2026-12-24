@@ -1,0 +1,88 @@
+{
+  "name": "margin",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Live lecture companion",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "words": "node scripts/words.js",
+    "page-engine": "node scripts/page-engine.js",
+    "site": "node scripts/site.js",
+    "app": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": {},
+  "main": "app/main.js",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "author": "Margin",
+  "build": {
+    "appId": "app.margin.companion",
+    "productName": "Margin",
+    "copyright": "MIT licence",
+    "files": [
+      "app/**",
+      "public/**",
+      "scripts/headers.js",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "artifactName": "Margin-${os}-${arch}.${ext}",
+    "electronLanguages": [
+      "en",
+      "en-US",
+      "en-GB",
+      "de",
+      "it",
+      "fr",
+      "es",
+      "pt-PT",
+      "nl"
+    ],
+    "publish": null,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Margin-Setup.${ext}",
+      "shortcutName": "Margin"
+    },
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Margin listens to the lecture to write it down. The sound never leaves this computer."
+      }
+    }
+  }
+}

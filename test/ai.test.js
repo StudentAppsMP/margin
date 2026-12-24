@@ -1,0 +1,118 @@
+// The connected AI, against stand-ins for the three services and for OpenAI's sign-in.
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createHash, createSign, generateKeyPairSync } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PROVIDERS, connect, cost, diagnose } from '../public/providers.js';
+import { Usage, dayOf, money, tokens } from '../public/usage.js';
+import { brainOf } from '../public/brain.js';
+import { Accounts } from '../app/accounts.js';
+import { ChatGPT, identity } from '../app/chatgpt.js';
+import { headers } from '../scripts/headers.js';
+
+const closers = []; after(() => closers.forEach((f) => f()));
+const sse = (...e) => new Response(e.map((x) => `data: ${JSON.stringify(x)}\n\n`).join(''), { status: 200 }), json = (status, b) => new Response(JSON.stringify(b), { status });
+const ANSWERS = {
+  claude: (t) => sse({ type: 'message_start', message: { usage: { input_tokens: 100, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 } } }, { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'hm' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: t.slice(0, 2) } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: t.slice(2) } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 50 } }),
+  openai: (t) => sse({ type: 'response.output_text.delta', delta: t.slice(0, 2) }, { type: 'response.output_text.delta', delta: t.slice(2) }, { type: 'response.completed', response: { usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 900 }, output_tokens: 50 } } }),
+  gemini: (t) => sse({ candidates: [{ content: { parts: [{ text: 'hm', thought: true }] } }] }, { candidates: [{ content: { parts: [{ text: t }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1000, cachedContentTokenCount: 900, candidatesTokenCount: 30, thoughtsTokenCount: 20 } }),
+};
+const KEY = { claude: 'sk-ant-' + 'a'.repeat(40), openai: 'sk-proj-' + 'b'.repeat(40), gemini: 'AIza' + 'c'.repeat(35) };
+const what = { task: 'chat', tier: 'good', system: 'Be brief.', messages: [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello' }, { role: 'user', content: 'Why?' }] };
+
+for (const id of Object.keys(PROVIDERS)) test(`${id}: answers arrive, tokens are counted, and the key goes in a header only`, async () => {
+  const seen = [], used = [], grew = []; const ai = connect({ provider: id, key: KEY[id] }, (u) => used.push(u), async (url, o) => { seen.push({ url, ...o }); return ANSWERS[id]('Because.'); });
+  assert.equal(await ai.say(what, undefined, (t) => grew.push(t)), 'Because.'); assert.equal(grew.at(-1), 'Because.');
+  assert.ok(!seen[0].url.includes(KEY[id]) && !seen[0].body.includes(KEY[id])); assert.ok(JSON.stringify(seen[0].headers).includes(KEY[id])); assert.ok(seen[0].url.startsWith(PROVIDERS[id].site)); assert.match(seen[0].body, /Be brief/);
+  const u = used[0], p = PROVIDERS[id].prices[u.model]; assert.deepEqual([u.in, u.cached, u.out, u.task], [1000, 900, 50, 'chat']); assert.ok(Math.abs(u.usd - (100 * p[0] + 900 * p[1] + 50 * p[2]) / 1e6) < 1e-12);
+  for (const m of Object.values(PROVIDERS[id].models)) assert.ok(PROVIDERS[id].prices[m], `${m} has a price`);
+  assert.ok(PROVIDERS[id].looks.test(KEY[id])); for (const other of Object.keys(KEY)) if (other !== id) assert.ok(!PROVIDERS[id].looks.test(KEY[other]), `${other} key is not taken for ${id}`);
+});
+test('an answer that was cut off or broke down is an error, never half an answer', async () => {
+  for (const [reply, code] of [[() => sse({ type: 'response.output_text.delta', delta: 'Half' }), 'down'], [() => sse({ type: 'response.failed', response: { error: { code: 'subscription_sharing_usage_limit_exceeded' } } }), 'limit'], [() => json(429, { error: { code: 'insufficient_quota' } }), 'credit'], [() => json(401, { error: { code: 'invalid_api_key' } }), 'key'], [() => { throw new TypeError('no net'); }, 'offline']]) {
+    await assert.rejects(connect({ provider: 'openai', key: KEY.openai }, null, async () => reply()).say(what), (e) => { assert.equal(e.code, code); assert.ok(e.message.length > 10); return true; });
+  }
+  assert.equal(diagnose(400, { error: { message: 'Your credit balance is too low' } }), 'credit'); assert.equal(diagnose(400, { error: { details: [{ reason: 'API_KEY_INVALID' }] } }), 'key'); assert.equal(diagnose(529), 'busy');
+});
+test('a model the account doesn’t have is replaced by its closest one, once', async () => {
+  const asked = []; const get = async (url, o) => { if (!o.method) return json(200, { data: [{ id: 'gpt-7-terra' }, { id: 'gpt-7-terra-live' }] }); const m = JSON.parse(o.body).model; asked.push(m); return m === 'gpt-7-terra' ? ANSWERS.openai('Yes.') : json(404, { error: { code: 'model_not_found' } }); };
+  const ai = connect({ provider: 'openai', key: KEY.openai }, null, get); assert.equal(await ai.say(what), 'Yes.'); assert.equal(await ai.say(what), 'Yes.'); assert.deepEqual(asked, ['gpt-6.1-terra', 'gpt-7-terra', 'gpt-7-terra']);
+});
+test('a plan that refuses the thinking setting is asked without it', async () => {
+  const bodies = []; const ai = connect({ provider: 'openai', base: './relay/openai', plan: true }, null, async (url, o) => { const b = JSON.parse(o.body); bodies.push(b); return b.reasoning ? json(400, { error: { code: 'invalid_request' } }) : ANSWERS.openai('Yes.'); });
+  assert.equal(await ai.say(what), 'Yes.'); assert.equal(bodies.length, 2); assert.equal(bodies[1].store, false); assert.ok(!('max_output_tokens' in bodies[1]));
+});
+test('unreadable notes are an error the lecture can go on from', async () => {
+  const brain = brainOf({ name: 'Gemini', say: async () => 'sorry' }); await assert.rejects(brain.notes({ segments: [{ id: 's1', text: 'Hello there.', time: '0:01', isNew: true }] }), /Gemini didn’t answer/);
+});
+test('usage adds up by day, month, service and kind of work', () => {
+  const mem = {}, u = new Usage({ get: (k, d) => structuredClone(mem[k]) ?? d, set: (k, v) => { mem[k] = v; } }), t = new Date(2026, 11, 24, 12).getTime();
+  u.add({ provider: 'claude', task: 'chat', in: 1000, cached: 200, out: 100, usd: 0.01 }, t); u.add({ provider: 'claude', task: 'notes', in: 500, out: 50, usd: 0.02 }, t - 864e5); u.add({ provider: 'gemini', task: 'chat', in: 9, out: 1, usd: 0 }, t); u.add({ provider: 'claude', task: 'chat', in: 1, out: 1, usd: 0 }, t - 40 * 864e5);
+  assert.equal(u.sum('claude', dayOf(t)).in, 1000); const m = u.sum('claude', '2026-12'); assert.equal(m.in, 1500); assert.equal(m.n, 2); assert.ok(Math.abs(m.usd - 0.03) < 1e-9); assert.equal(m.tasks.notes.out, 50); assert.equal(u.sum('claude').n, 3); assert.equal(u.sum('gemini').in, 9);
+  assert.deepEqual([tokens(950), tokens(12340), tokens(120000), tokens(1234567), money(0.004), money(1.5)], ['950', '12.3k', '120k', '1.23M', 'under $0.01', '$1.50']);
+  assert.ok(cost('claude', 'claude-opus-5-6', { in: 1e6, cached: 0, out: 0 }) === 4 && cost('claude', 'other', { in: 1, cached: 0, out: 0 }) === null);
+});
+
+/* ---------- the app's side: keys, and the sign-in with ChatGPT ---------- */
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }), jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1' };
+const sign = (body, head = { alg: 'RS256', kid: 'k1' }) => { const s = [head, body].map((x) => Buffer.from(JSON.stringify(x)).toString('base64url')).join('.'); return `${s}.${createSign('RSA-SHA256').update(s).sign(privateKey).toString('base64url')}`; };
+/** A small stand-in for auth.openai.com. */
+async function openai() {
+  const s = { seen: [], scope: 'openid resource.invoke chatgpt.tokens.use.direct', n: 0, revoked: 0, dead: false };
+  const server = createServer(async (req, res) => {
+    let b = ''; for await (const c of req) b += c; const f = Object.fromEntries(new URLSearchParams(b)), say = (status, o) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (req.url.includes('openid-configuration')) return say(200, { issuer: s.at, authorization_endpoint: `${s.at}/authorize`, token_endpoint: `${s.at}/token`, jwks_uri: `${s.at}/keys`, revocation_endpoint: `${s.at}/revoke` });
+    if (req.url === '/keys') return say(200, { keys: [jwk] }); if (req.url === '/revoke') { s.revoked++; return say(200, {}); }
+    s.seen.push(f); if (s.dead) return say(400, { error: 'invalid_grant' });
+    if (f.grant_type === 'authorization_code') { assert.equal(createHash('sha256').update(f.code_verifier).digest('base64url'), s.q.code_challenge); assert.equal(f.redirect_uri, s.q.redirect_uri); }
+    s.n++; say(200, { access_token: `at${s.n}`, refresh_token: `rt${s.n}`, token_type: 'Bearer', expires_in: 3600, scope: s.scope, id_token: sign({ iss: s.at, aud: f.client_id, sub: 'u1', email: 'student@example.org', nonce: s.q.nonce, exp: Date.now() / 1000 + 600 }) });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r)); closers.push(() => { server.close(); server.closeAllConnections(); }); s.at = `http://127.0.0.1:${server.address().port}`;
+  /** What the person's browser does. */
+  s.browse = async (url) => { s.q = Object.fromEntries(new URL(url).searchParams); const back = (o) => fetch(`${s.q.redirect_uri}?${new URLSearchParams(o)}`); if (s.wrong) { assert.equal((await back({ state: 'x', code: 'c', client_id: 'app1' })).status, 400); } back(s.deny ? { state: s.q.state, error: 'access_denied' } : { state: s.q.state, code: 'c1', client_id: 'app1' }); };
+  return s;
+}
+const plain = { encrypt: (t) => Buffer.from(Buffer.from(t).toString('base64')), decrypt: (b) => Buffer.from(b.toString(), 'base64').toString() };
+function desk(s, get) { const file = join(mkdtempSync(join(tmpdir(), 'margin-')), 'accounts'), a = new Accounts({ file, lock: plain, get }); a.chatgpt = new ChatGPT({ box: a.box, browse: s?.browse, issuer: s?.at, port: 0 }); return a; }
+const asks = (method, body) => new Request('http://x/', { method, body, headers: { 'anthropic-beta': 'b1' } });
+
+test('sign-in with ChatGPT: registered once, plan used, renewed once for many requests, and ended', async () => {
+  const s = await openai(); s.wrong = true; const sent = []; const a = desk(s, async (url, o) => { sent.push([url, o.headers]); return ANSWERS.openai('Yes.'); });
+  const st = await a.signIn(); assert.deepEqual(st, { on: { openai: { by: 'plan', who: 'student@example.org' } }, active: 'openai' }); assert.doesNotMatch(JSON.stringify(st), /at1|rt1/);
+  assert.equal(s.q.client_id, 'dynamic_agent_client'); assert.equal(s.q.agent_name_hint, 'Margin'); assert.match(s.q.ext_agent_host_id, /^urn:uuid:[0-9a-f-]{36}$/); assert.match(s.q.redirect_uri, /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/);
+  const r = await a.relay('openai', '/v1/responses', '', asks('POST', '{}')); assert.match(await r.text(), /response\.completed/); assert.equal(sent[0][1].Authorization, 'Bearer at1');
+  a.data.chatgpt.until = 0; assert.deepEqual(await Promise.all([a.chatgpt.token(), a.chatgpt.token(), a.chatgpt.token()]), ['at2', 'at2', 'at2']); assert.equal(s.n, 2); assert.equal(s.seen.at(-1).refresh_token, 'rt1');
+  const host = s.q.ext_agent_host_id; assert.deepEqual(await a.disconnect('openai'), { on: {}, active: null, kept: false }); assert.equal(s.revoked, 1); assert.doesNotMatch(plain.decrypt(readFileSync(a.file)), /at2|rt2/);
+  await a.signIn(); assert.equal(s.q.client_id, 'app1'); assert.ok(!('agent_name_hint' in s.q)); assert.equal(s.q.ext_agent_host_id, host);
+  s.dead = true; a.data.chatgpt.until = 0; assert.equal((await a.relay('openai', '/v1/responses', '', asks('POST', '{}'))).status, 401); assert.deepEqual(a.status().on, {});
+});
+test('a refused, incomplete or cancelled sign-in connects nothing', async () => {
+  const s = await openai(), a = desk(s); s.deny = true; assert.deepEqual(await a.signIn(), { error: 'denied' }); s.deny = false; s.scope = 'openid'; assert.deepEqual(await a.signIn(), { error: 'denied' }); assert.deepEqual(a.status(), { on: {}, active: null });
+  a.chatgpt.browse = async () => { setTimeout(() => a.chatgpt.cancel(), 30); }; assert.deepEqual(await a.signIn(), { error: 'cancelled' });
+});
+test('a forged identity is refused', () => {
+  const o = { keys: [jwk], issuer: 'i', audience: 'a', nonce: 'n' }, good = { iss: 'i', aud: 'a', sub: 'u', nonce: 'n', exp: Date.now() / 1000 + 60 }; assert.equal(identity(sign(good), o).sub, 'u');
+  for (const bad of [sign({ ...good, aud: 'b' }), sign({ ...good, iss: 'x' }), sign({ ...good, nonce: 'm' }), sign({ ...good, exp: 1 }), sign(good, { alg: 'none', kid: 'k1' }), sign(good).slice(0, -6) + 'AAAAAA', 'x']) assert.throws(() => identity(bad, o));
+});
+test('the app checks a key, keeps it encrypted, and lets the page reach nothing else', async () => {
+  const sent = []; const a = desk(null, async (url, o) => { sent.push([url, o]); return url.includes('/models?') ? json(o.headers['x-api-key'] === KEY.claude ? 200 : 401, { data: [] }) : ANSWERS.claude('Yes.'); });
+  assert.deepEqual(await a.connect('claude', 'nonsense'), { error: 'key' }); assert.deepEqual(await a.connect('claude', `${KEY.claude}x`), { error: 'key' }); assert.deepEqual(await a.connect('claude', KEY.claude), { on: { claude: { by: 'key' } }, active: 'claude' });
+  assert.ok(!readFileSync(a.file, 'utf8').includes(KEY.claude)); assert.equal((await new Accounts({ file: a.file, lock: plain }).open()).data.keys.claude, KEY.claude);
+  const b = desk(null, a.get); b.lock = { encrypt: async () => { throw new Error('no'); } }; assert.deepEqual(await b.connect('claude', KEY.claude), { error: 'keep' }); assert.deepEqual(b.status().on, {});
+  sent.length = 0; assert.equal((await a.relay('claude', '/v1/messages', '', asks('POST', '{}'))).status, 200); assert.equal(sent[0][1].headers['anthropic-beta'], 'b1'); assert.ok(!('anthropic-dangerous-direct-browser-access' in sent[0][1].headers));
+  for (const [id, path, m] of [['claude', '/v1/files', 'POST'], ['claude', '/v1/messages', 'DELETE'], ['claude', '/v1/messages/../files', 'POST'], ['other', '/v1/messages', 'POST'], ['gemini', '/v1beta/files', 'GET']]) assert.equal((await a.relay(id, path, '', asks(m))).status, 404);
+  assert.equal(sent.length, 1); assert.equal((await a.relay('gemini', '/v1beta/models', '', asks('GET'))).status, 401);
+});
+
+/* ---------- the website ---------- */
+test('the server gives out the page and nothing beside it', async () => {
+  const port = 20000 + Math.floor(Math.random() * 20000), k = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { PATH: process.env.PATH, PORT: port } }); closers.push(() => k.kill());
+  await new Promise((ok, no) => { k.stdout.on('data', ok); k.on('exit', () => no(new Error('it stopped'))); }); const at = `http://127.0.0.1:${port}`, r = await fetch(at); assert.equal(r.status, 200); assert.match(await r.text(), /Margin/);
+  const csp = r.headers.get('content-security-policy'); assert.equal(csp, headers()['Content-Security-Policy']); for (const p of Object.values(PROVIDERS)) assert.ok(csp.includes(p.site));
+  for (const path of ['/..%2fpackage.json', '/%2e%2e/server.js', '/package.json', '/nothing.js']) assert.equal((await fetch(at + path)).status, 404); assert.equal((await fetch(at, { method: 'POST' })).status, 405);
+  const js = await fetch(`${at}/app.js`), again = await fetch(`${at}/app.js`, { headers: { 'If-None-Match': js.headers.get('etag') } }); assert.match(js.headers.get('content-encoding'), /br|gzip/); assert.equal(again.status, 304);
+});
