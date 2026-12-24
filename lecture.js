@@ -1,0 +1,303 @@
+// The lecture itself: transcript, questions, terms. No DOM, no network, so it can be tested alone.
+import { add } from './usage.js';
+import { alike, norm } from './insights.js';
+import { plausible } from './quick.js';
+import { pieces } from './maths.js';
+
+export const clock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, p = (n) => String(n).padStart(2, '0'); return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`; };
+export const countWords = (t) => (t.match(/\S+/g) || []).length;
+
+/** The student's own title wins, then the one Claude keeps for the whole lecture. */
+export const nameOf = (l) => l.title || l.auto || l.now?.topic?.text || 'Untitled lecture';
+
+const UNSURE = 0.45;          // a word the recogniser gives less than this is marked unclear
+const SOFT = 18, HARD = 45;   // words: end a segment at a sentence after SOFT, anywhere after HARD
+const GAP = 4;                // seconds of quiet that start a new segment
+export const LINGER = 60;     // seconds a question stays once the professor has moved on
+
+export class Lecture {
+  constructor(saved) {
+    Object.assign(this, { id: `l${Date.now()}`, title: '', auto: '', description: '', started: Date.now(), seconds: 0, segments: [], summary: '', now: null, topics: [], terms: [], questions: [], answered: [], asked: [], missed: [], retired: [], covered: [], replies: [], learned: {}, sure: {}, kept: [], chat: [], used: null, course: '', seq: 0, qseq: 0, aseq: 0 }, saved);
+    this.partial = null; this.words = null; this.fresh = {}; this.checked = ''; this.replies = this.replies.filter((r) => r.text); for (const r of this.replies) delete r.pending;
+  }
+
+  /** A live guess. It replaces the previous guess and never enters the transcript. */
+  setPartial(text, at) {
+    text = text.trim();
+    this.partial = text ? { text: this.amend(text, at), at: this.partial?.at ?? at } : null;
+  }
+
+  /** Would words that begin at this moment carry on the last passage, or open a new one? */
+  joins(at) { const s = this.segments.at(-1); return Boolean(s && !s.closed && s.count < HARD && !(s.count >= SOFT && /[.?!…]["')\]]?$/.test(s.text)) && at - s.end <= GAP); }
+
+  /** Settled wording. The guess it settles is discarded, so nothing is shown twice. */
+  addFinal({ text, words = [], reason }, at) {
+    const start = this.partial?.at ?? at;
+    this.partial = null;
+    text = text.trim();
+    if (!text) return null;
+    let s = this.segments.at(-1);
+    const fresh = !this.joins(start);
+    if (norm(text) === this.checked || norm(this.amend(text, at)) === this.checked) this.checked = true;   // looked at while it was still a guess
+    if (fresh) { s = { id: `s${++this.seq}`, t: start, end: at, text: '', count: 0, low: [], sent: 0 }; this.segments.push(s); }
+    const base = s.count;
+    s.text = s.text ? `${s.text} ${text}` : text;
+    // Remember unsure words by position, so the right "the" is marked and not every "the".
+    if (words.length && words.length === countWords(text)) words.forEach((w, i) => { if (w.c != null && w.c < UNSURE) s.low.push(base + i); });
+    s.count = countWords(s.text);
+    s.end = at;
+    if (reason) { s.unclear = reason; s.closed = true; }
+    if (this.checked === true && (s.read ?? 0) >= base) s.read = s.count;
+    this.checked = '';
+    this.recall(s, base, at);
+    return s;
+  }
+
+  /**
+   * Puts a wrongly heard word right. Returns where the text changed, or null if there was nothing to change.
+   * The words as they were heard are kept with the passage, so a correction can always be taken back.
+   */
+  fix(id, wrong, right, from = 0) {
+    const s = this.segments.find((x) => x.id === id), want = norm(wrong), key = `${id} ${want}`;
+    if (!s?.count || this.kept.includes(key) || !plausible(wrong, right)) return null;
+    const words = s.text.split(/\s+/), k = wrong.trim().split(/\s+/).length, spots = [];
+    for (let i = 0; i + k <= words.length; i++) if (norm(words.slice(i, i + k).join(' ')) === want) spots.push(i);
+    const i = spots.find((p) => p >= from && s.low.some((l) => l >= p && l < p + k)) ?? spots.find((p) => p >= from) ?? spots[0]; if (i == null) return null;
+    const was = words.slice(i, i + k).join(' '), lead = /^["“'(]+/.exec(was)?.[0] ?? '', tail = /[.,;:?!)"”…]+$/.exec(was)?.[0] ?? '', now = `${lead}${right.trim().replace(/^["“(]+|[.,;:?!)"”…]+$/g, '')}${tail}`.split(/\s+/);
+    const old = (s.fixes ?? []).find((f) => f.i < i + k && f.i + f.n > i);
+    this.learn(want, right);
+    return this.swap(s, i, k, now, old && old.i === i && old.n === k ? old.was : was);
+  }
+  /** Marks a phrase that makes no sense, so it shows as unsure. */
+  doubt(id, phrase) {
+    const s = this.segments.find((x) => x.id === id), want = norm(phrase), k = want.split(' ').length, all = s?.text.split(/\s+/) ?? [], i = want ? all.findIndex((_, p) => norm(all.slice(p, p + k).join(' ')) === want) : -1; if (i < 0) return false;
+    s.low = [...new Set([...s.low, ...Array.from({ length: k }, (_, n) => i + n)])].sort((a, b) => a - b); return true;
+  }
+  /** Remembers a mishearing. `now`: it was found in the words being said at this moment, so it holds for them at once. */
+  learn(wrong, right, now) {
+    wrong = norm(wrong); if (this.learned[wrong] === right.trim()) { if (now == null) this.sure[wrong] = (this.sure[wrong] ?? 1) + 1; } else this.learned[wrong] = right.trim();
+    if (now != null) this.fresh[wrong] = now;
+  }
+  /** A phrase, or a rare word put right twice, is wrong every time. An ordinary word may be right elsewhere: "sex" is not always "section". */
+  always(wrong, at) { return wrong.includes(' ') || (this.sure[wrong] >= 2 && !this.ordinary?.(wrong)) || at - this.fresh[wrong] < 25; }
+  /** The live guess with everything put right that is already known. */
+  amend(text, at) {
+    for (const [wrong, right] of Object.entries(this.learned)) {
+      if (!this.always(wrong, at) || !norm(text).includes(wrong)) continue;
+      const words = text.split(/\s+/), k = wrong.split(' ').length;
+      for (let i = 0; i + k <= words.length; i++) if (norm(words.slice(i, i + k).join(' ')) === wrong) { const end = /[.,;:?!)"”…]+$/.exec(words[i + k - 1])?.[0] ?? ''; words.splice(i, k, ...`${right}${end}`.split(' ')); }
+      text = words.join(' ');
+    }
+    return this.special(text);
+  }
+  /** The special words of the subject, put right without asking anybody. `words` is a function that gives the current list, or null. */
+  special(text) {
+    const known = this.words?.(); if (!known || !text) return text;
+    const all = text.split(/\s+/); for (const f of known.find(all, 0, true).reverse()) if (!this.refused(all.slice(f.i, f.i + f.n))) all.splice(f.i, f.n, f.now); return all.join(' ');
+  }
+  /** The student has changed this back before. */
+  refused(was) { const k = ` ${norm(was.join(' '))}`; return this.kept.some((x) => x.endsWith(k)); }
+  spot(s, from = 0) {
+    const known = this.words?.(), all = known && s.count ? s.text.split(/\s+/) : []; let n = 0;
+    for (const f of (all.length ? known.find(all, Math.max(0, from)) : []).reverse()) {
+      const was = all.slice(f.i, f.i + f.n); if (this.refused(was)) continue;
+      const old = (s.fixes ?? []).find((x) => x.i < f.i + f.n && x.i + x.n > f.i); this.swap(s, f.i, f.n, f.now.split(' '), old ? (old.i === f.i && old.n === f.n ? old.was : null) : was.join(' ')); n++;
+    }
+    return n;
+  }
+  /** Puts back what was heard, and never changes it again. */
+  unfix(id, i) {
+    const s = this.segments.find((x) => x.id === id), f = s?.fixes?.find((x) => x.i === i); if (!f) return null;
+    this.kept.push(`${id} ${norm(f.was)}`); delete this.learned[norm(f.was)]; delete this.sure[norm(f.was)]; delete this.fresh[norm(f.was)];
+    return this.swap(s, f.i, f.n, f.was.split(/\s+/), null);
+  }
+  swap(s, i, k, now, was) {
+    const words = s.text.split(/\s+/), at = words.slice(0, i).join(' ').length + (i ? 1 : 0), before = s.text.length, by = now.length - k;
+    const move = (p) => (p >= i + k ? p + by : p), clear = (p, n = 1) => p >= i + k || p + n <= i;
+    s.text = [...words.slice(0, i), ...now, ...words.slice(i + k)].join(' ');
+    s.low = s.low.filter((p) => clear(p)).map(move);
+    s.fixes = (s.fixes ?? []).filter((f) => clear(f.i, f.n)).map((f) => ({ ...f, i: move(f.i) })); if (was) s.fixes.push({ i, n: now.length, was });
+    if (s.sent > i) s.sent = Math.max(0, s.sent + by); for (const k of ['read', 'proof']) if (s[k] > i) s[k] = Math.max(0, s[k] + by); s.count += by;
+    const what = { seg: s.id, at, by: s.text.length - before }; this.changed?.(what); return what;
+  }
+  /** What was put right once is put right at once the next time. */
+  recall(s, from, at = 0) {
+    for (const [wrong, right] of Object.entries(this.learned)) {
+      const k = wrong.split(' ').length, words = s.text.split(/\s+/), i = words.findIndex((_, p) => p >= from && (this.always(wrong, at) || s.low.some((l) => l >= p && l < p + k)) && norm(words.slice(p, p + k).join(' ')) === wrong);
+      if (i >= 0) this.fix(s.id, wrong, right, i);
+    }
+    this.spot(s, from - 3);
+  }
+
+  /** A question asked aloud. It joins the lecture when it is put into `replies`, once it has been asked in full. */
+  newReply(heard, at) { return { id: `a${++this.aseq}`, heard, question: '', text: '', why: '', by: 'quick', at, seg: this.segments.at(-1)?.id ?? '' }; }
+  /** How many words have been said so far, the live guess included. */
+  spoken() { return this.segments.reduce((n, s) => n + s.count, 0) + (this.partial ? countWords(this.partial.text) : 0); }
+  /** The newest words, with the live guess: what the question detector and the fast model read. */
+  tail(n = 260) { const t = [...this.segments.slice(-14).map((s) => s.text), this.partial?.text ?? ''].filter(Boolean).join(' ').split(/\s+/); return t.slice(-n).join(' '); }
+
+  addGap(seconds, at) { const s = this.segments.at(-1); if (s) s.closed = true; this.segments.push({ id: `s${++this.seq}`, t: at, end: at, text: '', count: 0, low: [], sent: 0, gap: Math.round(seconds), closed: true }); }
+  closeSegment() { const s = this.segments.at(-1); if (s) s.closed = true; }
+
+  unsent() { return this.segments.reduce((n, s) => n + s.count - s.sent, 0); }
+
+  /** What Claude reads: the new speech, a little of what came just before, and the running summary. */
+  request(prior = { covered: [], answered: [] }) {
+    const spoken = this.segments.filter((s) => s.count);
+    let from = spoken.findIndex((s) => s.count > s.sent);
+    if (from < 0) from = spoken.length;
+    const pick = spoken.slice(Math.max(0, from - 8)).slice(-60);
+    const req = {
+      subject: this.title, topic: this.now?.topic?.text ?? '', title: this.auto, summary: this.summary,
+      segments: pick.map((s) => ({ id: s.id, time: clock(s.t), text: s.text, isNew: s.count > s.sent, unclear: s.low.map((i) => s.text.split(/\s+/)[i]).filter(Boolean) })),
+      questions: this.questions.map(({ id, text }) => ({ id, text })),
+      retired: [...pickRelevant(prior.answered, pick, 12), ...this.retired.slice(-12)],
+      covered: [...pickRelevant(this.covered.slice(0, -12).map((c) => c.text), pick, 18), ...this.covered.slice(-12).map((c) => c.text)],
+      fixed: Object.values(this.learned).slice(-30), asked: this.openReply(),
+      prior: [...(prior.summaries ?? []).slice(-3).map((t) => t.slice(0, 450)), ...pickRelevant(prior.covered, pick, 24)], terms: this.terms.slice(-80).map((t) => t.term),
+    };
+    return { req, sent: pick.map((s) => [s, s.count]) };
+  }
+
+  /** The latest question asked aloud, until a thorough look has confirmed its answer or the professor has given theirs. */
+  openReply() { const r = this.replies.at(-1); return r && !r.pending && (r.by !== 'professor') && (r.looks ?? 0) < 3 ? { id: r.id, question: r.question || r.heard, answer: [r.text, r.why].filter(Boolean).join(' ') } : null; }
+  settleReply(v) {
+    const r = v && this.replies.find((x) => x.id === v.id); if (!r) return;
+    r.looks = (r.looks ?? 0) + 1;
+    if (v.verdict === 'none' && !r.text) this.replies = this.replies.filter((x) => x !== r);
+    else if (v.verdict === 'good') r.by = 'checked';
+    else if (v.text && v.verdict !== 'none') Object.assign(r, { text: v.text, why: v.why, by: v.verdict === 'professor' ? 'professor' : 'better' });
+  }
+
+  /** `now` is the lecture's own clock, so a pause stops the countdowns too. */
+  apply(insight, sent, now = this.segments.at(-1)?.end ?? 0) {
+    for (const [s, n] of sent) s.sent = Math.min(s.count, Math.max(s.sent, n));
+    for (const f of insight.fixes ?? []) this.fix(f.seg, f.wrong, f.right);
+    this.settleReply(insight.reply);
+    this.summary = insight.summary; this.auto = insight.title || this.auto; this.description = insight.description || this.description;
+    const at = (id) => this.segments.find((s) => s.id === id)?.t ?? 0;
+    const { topic, points, explanation, moved } = insight, prev = this.now;
+    if (moved && prev?.topic) this.topics.push(prev);
+    if (topic || points.length || explanation) this.now = { topic: topic ?? prev?.topic ?? null, points: points.length || moved ? points : prev?.points ?? [], explanation: explanation ?? (moved ? null : prev?.explanation ?? null) };
+    for (const a of insight.answered) {
+      const q = this.questions.find((x) => x.id === a.id);
+      if (q) { this.answered.unshift({ ...q, by: a.seg, at: at(a.seg) }); this.drop(q); }
+    }
+    const kept = new Set(insight.questions.map((q) => q.id).filter(Boolean)), closed = new Set(this.retired.map(norm));
+    // Questions about a topic that is over, or that made way for better ones, stay a little longer and then go.
+    for (const q of this.questions) if (!q.pinned && q.leaves == null && (moved || !kept.has(q.id))) q.leaves = now + LINGER;
+    // Claude lists them best first. Keep that order, then what was kept by hand, then what is about to go.
+    const best = insight.questions.map((q) => (q.id ? this.questions.find((x) => x.id === q.id && x.leaves == null) : closed.has(norm(q.text)) ? null : { ...q, id: `q${++this.qseq}` })).filter(Boolean);
+    this.questions = [...best, ...this.questions.filter((q) => q.leaves == null && !best.includes(q)), ...this.questions.filter((q) => q.leaves != null)];
+    for (const t of insight.terms) if (!this.terms.some((x) => norm(x.term) === norm(t.term))) this.terms.push({ ...t, topic: this.topics.length });
+    for (const c of insight.covered) if (!this.covered.some((x) => alike(x.text, c.text))) this.covered.push(c);
+    for (const u of insight.unclear) { const s = this.segments.find((x) => x.id === u.seg); if (s) s.unclear ??= u.reason; }
+  }
+
+  drop(q) { this.retired.push(q.text); this.questions = this.questions.filter((x) => x !== q); }
+  retire(id, asked = false) { const q = this.questions.find((x) => x.id === id); if (q) { this.drop(q); if (asked) this.asked.push(q); } return q; }
+  /** Not this one: it stays in the notes and is never suggested again. */
+  pass(id) { const q = this.retire(id); if (q) this.missed.push(q); }
+  /** Stops a question's countdown for good. */
+  pin(id) { const q = this.questions.find((x) => x.id === id); if (q) { q.pinned = true; delete q.leaves; } }
+  /** Takes away the questions whose minute is over. They stay in the saved notes. */
+  expire(now) { const over = this.questions.filter((q) => q.leaves != null && q.leaves <= now); for (const q of over) { this.drop(q); this.missed.push(q); } return over.length > 0; }
+
+  /** Everything there is about this lecture. `level` is the depth of its top heading. */
+  toMarkdown(level = 1) {
+    const time = (id) => clock(this.segments.find((s) => s.id === id)?.t ?? 0), h = (n) => '#'.repeat(level + n), out = [`${h(0)} ${md(nameOf(this))}`, `${new Date(this.started).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })}, ${clock(this.seconds)} long`];
+    if (this.description) out.push(md(this.description));
+    if (this.summary) out.push(`${h(1)} Summary`, md(this.summary));
+    const list = (l, f) => l.map((x) => `- ${f(x)}`).join('\n'), concept = (t) => `**${md(t.term)}** (${time(t.seg)}): ${md(t.definition)}${t.example ? ` *Example: ${md(t.example)}*` : ''}`;
+    const topics = [...this.topics, ...(this.now ? [this.now] : [])], loose = this.terms.filter((t) => t.topic == null || !topics[t.topic]);
+    if (topics.length) out.push(`${h(1)} Notes`, 'Written by AI from the transcript. They can be wrong.');
+    topics.forEach((t, i) => {
+      const mine = this.terms.filter((x) => x.topic === i);
+      out.push(`${h(2)} ${md(t.topic?.text ?? 'Notes')}${t.topic ? ` (${time(t.topic.seg)})` : ''}`);
+      if (t.explanation) out.push(md(t.explanation.text));
+      if (mine.length) out.push('Core concepts:', list(mine, concept));
+      if (t.points.length) out.push('Key points:', list(t.points, (p) => `${md(p.text)} (${time(p.seg)})`));
+    });
+    if (loose.length) out.push(`${h(1)} Core concepts`, list(loose, concept));
+    if (this.covered.length) out.push(`${h(1)} What was covered`, list(this.covered, (c) => `${md(c.text)} (${time(c.seg)})`));
+    const replies = this.replies.filter((r) => r.text);
+    if (replies.length) out.push(`${h(1)} Questions the professor asked`, 'Answers written by AI during the lecture, unless marked. They can be wrong.', list(replies, (r) => `**${md(r.question || r.heard)}** (${clock(r.at)}) ${md(r.text)} ${md(r.why)}${r.by === 'professor' ? ' *The professor’s own answer.*' : ''}`));
+    if (this.chat.length) out.push(`${h(1)} Your questions to Margin`, 'Answered by AI. The answers can be wrong.', ...this.chat.map((m) => (m.you ? `**${md(m.text)}**` : m.text.split(/\n+/).map((x) => (/^\s*[-*•]\s/.test(x) ? `- ${md(x.replace(/^\s*[-*•]\s+/, '').replace(/\*\*/g, ''))}` : md(x.replace(/\*\*/g, '')))).join('\n\n'))));
+    const from = (q) => `${md(q.text)} ${md(q.why)} (from ${time(q.seg)}${q.quote ? `: "${md(q.quote)}"` : ''})`, sets = [['Still open', this.questions, from], ['Asked', this.asked, from], ['Answered by the professor', this.answered, (q) => `${from(q)}, answered at ${clock(q.at)}`], ['Not asked', this.missed, from]].filter((x) => x[1].length);
+    if (sets.length) out.push(`${h(1)} Questions`, 'Suggested by AI.', ...sets.flatMap(([name, l, f]) => [`${h(2)} ${name}`, list(l, f)]));
+    const fixed = this.segments.flatMap((s) => (s.fixes ?? []).map((f) => `"${md(f.was)}" to "${md(s.text.split(/\s+/).slice(f.i, f.i + f.n).join(' '))}" (${clock(s.t)})`));
+    out.push(`${h(1)} Transcript`, "The professor's words, recognised automatically.", ...(fixed.length ? [`Put right automatically: ${fixed.join('; ')}.`] : []), ...this.segments.filter((s) => !s.cut).map((s) => (s.gap ? `[${clock(s.t)}] (about ${s.gap} seconds of audio missed)` : `[${clock(s.t)}] ${md(s.text)}${s.unclear ? ` (unclear audio: ${md(s.unclear)})` : ''}`)));
+    return out.join('\n\n');
+  }
+
+  /** Adds up what the AI took for this lecture. */
+  spent(u) { this.used = add(this.used ?? { n: 0, in: 0, cached: 0, out: 0, usd: 0 }, u); }
+  toJSON() { const { partial, words, ordinary, changed, fresh, checked, ...rest } = this; return rest; }
+}
+
+/** Spoken text and AI answers go into the file as plain words, whatever symbols they contain. */
+const mdWords = (t) => t.replace(/[\\`*_<>[\]]/g, '\\$&').replace(/^([#+-]|\d+\.)(?=\s)/, '\\$1');
+/** Text as Markdown. Formulas keep their LaTeX, which Obsidian, Notion and others show as maths. */
+const md = (t) => pieces(String(t ?? '').replace(/\s+/g, ' ').trim()).map((p) => (p.t != null ? mdWords(p.t) : p.block ? `$$${p.m}$$` : `$${p.m}$`)).join('');
+
+/** One file with every lecture of a course, oldest first. */
+export function courseMarkdown(name, lectures) {
+  const all = [...lectures].sort((a, b) => a.started - b.started).map((l) => new Lecture(l)), total = all.reduce((n, l) => n + l.seconds, 0);
+  return [`# ${md(name)}`, `${all.length} ${all.length === 1 ? 'lecture' : 'lectures'}, ${clock(total)} in total. Saved from Margin on ${new Date().toLocaleDateString()}.`, all.map((l, i) => `${i + 1}. ${md(nameOf(l))} (${new Date(l.started).toLocaleDateString()})`).join('\n'), ...all.map((l) => l.toMarkdown(2))].join('\n\n') + '\n';
+}
+
+/** The lines that share most words with what is being said now, kept in their original order. */
+function pickRelevant(lines, segments, max) {
+  if (lines.length <= max) return lines;
+  const now = new Set(norm(segments.map((s) => s.text).join(' ')).split(' ').filter((w) => w.length > 3));
+  return lines.map((t, i) => ({ t, i, n: norm(t).split(' ').filter((w) => now.has(w)).length }))
+    .sort((a, b) => b.n - a.n || b.i - a.i).slice(0, max).sort((a, b) => a.i - b.i).map((x) => x.t);
+}
+
+/** What the professor already explained or answered in this course's other lectures. */
+export function courseMemory(lectures, current) {
+  const past = lectures.filter((l) => l.id !== current.id && current.course && l.course === current.course && l.started < current.started).sort((a, b) => a.started - b.started);
+  const name = (l) => `${new Date(l.started).toISOString().slice(0, 10)}${l.title || l.auto ? ` ${l.title || l.auto}` : ''}`;
+  return {
+    count: past.length,
+    summaries: past.slice(-8).filter((l) => l.summary).map((l) => `Lecture ${name(l)}, summary: ${l.summary}`.slice(0, 700)),
+    covered: past.flatMap((l) => (l.covered ?? []).map((c) => `${name(l)}: ${c.text}`)),
+    answered: past.flatMap((l) => (l.answered ?? []).map((q) => q.text)),
+    words: [...new Set(past.flatMap((l) => [...(l.terms ?? []).map((t) => t.term), ...Object.values(l.learned ?? {})]))].slice(-60),
+  };
+}
+
+/** Decides when to ask Claude: after enough new finished speech, one request at a time, never on a bare timer. */
+export class Pacer {
+  constructor({ ask, onState, prior, clock, now = () => Date.now(), firstWords = 25, words = 120, gap = 45000 }) { Object.assign(this, { ask, onState, prior, clock, now, firstWords, words, gap }); this.reset(); }
+  reset() { this.ctl?.abort(); this.ctl = null; this.busy = false; this.last = -Infinity; this.holdUntil = 0; this.fails = 0; this.blocked = null; this.runs = 0; this.again = false; }
+  due(lecture) {
+    // The quick answer to a question asked aloud is checked along with the notes: a round of its own would cost as much as all of them.
+    const need = lecture.now || lecture.questions.length ? this.words : this.firstWords;
+    return !this.busy && !this.blocked && this.now() >= this.holdUntil && this.now() - this.last >= this.gap && lecture.unsent() >= need;
+  }
+  /** Drops the notes being written, because what they are based on has changed. Returns whether there were any. */
+  cancel() { const was = this.busy; this.ctl?.abort(); this.ctl = null; this.busy = this.again = false; if (was) this.onState('dropped'); return was; }
+  tick(lecture) { if (this.due(lecture)) return this.run(lecture); }
+  /** force: the student asked, or the lecture stopped with something left to explain. */
+  async run(lecture, { force = false } = {}) {
+    if (this.busy) { this.again ||= force; return; }
+    if (force) { this.blocked = null; this.holdUntil = 0; }
+    if (!lecture.unsent()) return;
+    const ctl = (this.ctl = new AbortController());
+    this.busy = true; this.last = this.now(); this.onState('thinking');
+    const { req, sent } = lecture.request(this.prior?.(lecture));
+    try {
+      const insight = await this.ask(req, ctl.signal, (d) => { if (!ctl.signal.aborted) this.onState('draft', d); });
+      if (ctl.signal.aborted) return;
+      lecture.apply(insight, sent, this.clock?.()); this.fails = 0; this.runs++; this.busy = false; this.onState('ready', insight);
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      this.busy = false; this.fails++;
+      if (e.permanent) this.blocked = e;
+      else this.holdUntil = this.now() + (e.wait ?? Math.min(300000, 20000 * 2 ** (this.fails - 1)));
+      this.onState('failed', e);
+    }
+    if (this.again) { this.again = false; return this.run(lecture, { force: true }); }
+  }
+}
