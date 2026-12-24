@@ -1,4 +1,4 @@
-// The AI services a person can connect, each with their own login or key: Claude, OpenAI and Grok. Gemini is ready too, but not offered: take away its `off` to bring it back.
+// The AI services a person can connect, each with their own login or key: Claude, OpenAI, Gemini and Grok.
 // The page talks to the service directly. In the Mac and Windows app the request goes through the app, which adds the key, so the page never sees it.
 
 const PER = 1e6;
@@ -45,7 +45,7 @@ export const PROVIDERS = {
     read: readResponses,
   },
   gemini: {
-    off: true, name: 'Gemini', maker: 'Google', site: 'https://generativelanguage.googleapis.com', keys: 'https://aistudio.google.com/apikey', sample: 'AI Studio key', looks: /^(AIza|AQ\.)[\w.-]{20,}$/,
+    name: 'Gemini', maker: 'Google', site: 'https://generativelanguage.googleapis.com', keys: 'https://aistudio.google.com/apikey', sample: 'AI Studio key', looks: /^(AIza|AQ\.)[\w.-]{20,}$/,
     models: { quick: 'gemini-3.5-flash-lite', good: 'gemini-3.5-flash-lite', best: 'gemini-3.8-flash' }, patience: 7000, pace: { words: 60, gap: 25000 },
     // The price of 3.8 Flash doubles with the new year.
     get prices() { const n = Date.now() < Date.UTC(2027, 0, 1) ? 1 : 2; return { 'gemini-3.5-flash-lite': [0.3, 0.03, 2.5], 'gemini-3.8-flash': [0.75 * n, 0.075 * n, 3.75 * n] }; },

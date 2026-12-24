@@ -9,15 +9,16 @@ Answers the professor's questions, explains core concepts and corrects the trans
 
 ## Your own AI
 
-The transcript works without any account. AI notes, answers and corrections need a Claude, ChatGPT or Grok account of yours, which you connect under **Connect your AI**:
+The transcript works without any account. AI notes, answers and corrections need a ChatGPT, Claude, Grok or Gemini account of yours, which you connect under **Connect your AI**:
 
 | | Website | Mac and Windows app |
 | --- | --- | --- |
 | ChatGPT | OpenAI API key | log in with your ChatGPT plan, or an API key |
 | Claude | opens Margin on claude.ai, on your Claude plan, or an API key | the same |
 | Grok | xAI API key | log in with your SuperGrok or X Premium plan, or an API key |
+| Gemini | API key | API key |
 
-These are the ways each company allows. OpenAI lets [open-source apps on your computer](https://developers.openai.com/siwc/token-sharing-open-source) use your ChatGPT plan, but not websites like this one. Anthropic doesn't let other apps use a Claude plan, so that login leads to Margin's page on claude.ai. xAI's login comes with its free program [Grok Build](https://docs.grok.com/build/overview), which has a mode for other apps: install it once, and Margin asks it questions with everything but writing text switched off. An API key is billed separately from any plan.
+These are the ways each company allows. OpenAI lets [open-source apps on your computer](https://developers.openai.com/siwc/token-sharing-open-source) use your ChatGPT plan, but not websites like this one. Anthropic doesn't let other apps use a Claude plan, so that login leads to Margin's page on claude.ai. xAI's login comes with its free program [Grok Build](https://docs.grok.com/build/overview), which has a mode for other apps: install it once, and Margin asks it questions with everything but writing text switched off. An API key is billed separately from any plan. Google also has free Gemini keys, with a daily limit: when the better model's share is used up, or it is slow to start, Margin goes on with the light one.
 
 Before it says **Successfully connected**, Margin asks the service a real question, so an account that is valid but not allowed to answer shows up at once, with the reason.
 
@@ -75,7 +76,7 @@ Ask before you transcribe a lecture. Some universities and countries require per
 | --- | --- |
 | `public/sources.js` | The microphone, and the ways to get words |
 | `app/grok.js` | Grok on the person's plan, through Grok Build |
-| `public/providers.js` | Talking to Claude, OpenAI and Grok (and Gemini, which isn't offered at the moment): requests, prices, errors |
+| `public/providers.js` | Talking to Claude, OpenAI, Gemini and Grok: requests, prices, errors |
 | `public/account.js`, `public/usage.js` | Connecting an AI, and counting what it used |
 | `public/brain.js` | What the AI is asked to do, whichever one it is |
 | `app/` | The Mac and Windows app: window, encrypted keys, sign-in with ChatGPT |
