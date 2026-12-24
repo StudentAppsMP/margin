@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createHash, createSign, generateKeyPairSync } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PROVIDERS, connect, cost, diagnose } from '../public/providers.js';
 import { Usage, dayOf, money, tokens } from '../public/usage.js';
 import { brainOf } from '../public/brain.js';
 import { Accounts } from '../app/accounts.js';
+import { Grok } from '../app/grok.js';
 import { ChatGPT, identity } from '../app/chatgpt.js';
 import { headers } from '../scripts/headers.js';
 
@@ -124,8 +125,8 @@ test('a free Gemini key: when the better model is used up the light one takes ov
   for (const quota of ['GenerateRequestsPerDayPerProjectPerModel-FreeTier', null]) {
     let t = 0; const asked = [], get = async (url) => { const m = /models\/([^:]+):/.exec(url)[1]; asked.push(m); return m.includes('lite') ? ANSWERS.gemini('Yes.') : spent(quota); };
     const ai = connect({ provider: 'gemini', key: KEY.gemini }, null, get, () => t), brain = brainOf(ai); assert.equal(brain.sparing, false);
-    assert.equal(await ai.say({ ...what, tier: 'best' }), 'Yes.'); assert.equal(await ai.say(what), 'Yes.'); assert.equal(brain.sparing, true);
-    assert.deepEqual(asked, ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']); t = 4e6; await ai.say(what); assert.equal(asked[3], 'gemini-3.8-flash');
+    assert.equal(await ai.say({ ...what, tier: 'best' }), 'Yes.'); assert.equal(await ai.say({ ...what, tier: 'best' }), 'Yes.'); assert.equal(brain.sparing, true);
+    assert.deepEqual(asked, ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']); t = 4e6; await ai.say({ ...what, tier: 'best' }); assert.equal(asked[3], 'gemini-3.8-flash');
   }
   await assert.rejects(connect({ provider: 'gemini', key: KEY.gemini }, null, async () => spent('X-PerDay-Y')).say(what), (e) => e.code === 'day' && e.wait > 0);
 });
@@ -147,4 +148,33 @@ test('the check when connecting asks for real, so a valid key without credit or 
 test('fast models answer without thinking first; others get a level they know', () => {
   const level = (id, model, tier) => { const b = PROVIDERS[id].ask({ model, tier, system: '', messages: [], max: 1 }).body; return b.reasoning?.effort ?? b.generationConfig.thinkingConfig.thinkingLevel; };
   assert.deepEqual([level('gemini', 'gemini-3.5-flash-lite', 'quick'), level('gemini', 'gemini-3.8-flash', 'quick'), level('openai', 'gpt-6-luna', 'quick'), level('openai', 'gpt-6.2-sol', 'quick'), level('grok', 'grok-4.3', 'quick'), level('grok', 'grok-4.7', 'quick')], ['MINIMAL', 'LOW', 'none', 'low', 'none', 'low']);
+});
+test('a model that is slow to start makes room for a lighter one, and stopping still stops', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const asked = [];
+  const get = (url, o) => { const m = /models\/([^:]+):/.exec(url)[1]; asked.push(m); return m.includes('lite') ? Promise.resolve(ANSWERS.gemini('Yes.')) : new Promise((_, no) => o.signal.addEventListener('abort', () => no(new DOMException('stopped', 'AbortError')))); };
+  const ai = connect({ provider: 'gemini', key: KEY.gemini }, null, get), first = ai.say({ ...what, tier: 'best' }); t.mock.timers.tick(7001); assert.equal(await first, 'Yes.');
+  assert.equal(await ai.say({ ...what, tier: 'best' }), 'Yes.'); assert.deepEqual(asked, ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
+  const stop = new AbortController(), other = connect({ provider: 'gemini', key: KEY.gemini }, null, get).say({ ...what, tier: 'best' }, stop.signal); stop.abort(); await assert.rejects(other, { name: 'AbortError' }); assert.equal(asked.length, 4);
+});
+
+/** A stand-in for xAI's program: says what it was asked, or what it is told to say. */
+function build(extra = '') {
+  const dir = mkdtempSync(join(tmpdir(), 'margin-')), file = join(dir, 'grok'); writeFileSync(file, `#!/usr/bin/env node
+const fs = require('fs'), a = process.argv.slice(2), at = (k) => a[a.indexOf(k) + 1], flag = '${dir}/in'; fs.appendFileSync('${dir}/calls', JSON.stringify(a) + '\\n');
+if (a[0] === '--version') console.log('grok 1.0.0 (abc)'); else if (a[0] === 'models') console.log(fs.existsSync(flag) ? 'Default model: grok-4.6' : 'You are not authenticated.'); else if (a[0] === 'login') fs.writeFileSync(flag, ''); else if (a[0] === 'sessions') {}
+else { ${extra}; const text = fs.readFileSync(at('--system-prompt-file'), 'utf8') + '|' + fs.readFileSync(at('--prompt-file'), 'utf8'); for (const data of [text.slice(0, 5), text.slice(5)]) console.log(JSON.stringify({ type: 'text', data })); console.log(JSON.stringify({ type: 'end', stopReason: 'end_turn', usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 2 } })); }
+`); chmodSync(file, 0o755); const work = join(dir, 'work'); return { file, work, calls: () => readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), grok: new Grok({ dir: work, where: ['/bin/ls', file] }) };
+}
+test('Grok on a plan: signs in through xAI’s program, answers, and leaves nothing behind', { skip: process.platform === 'win32' }, async () => {
+  const a = desk(null), b = build(); a.grok = new Grok({ dir: b.work, where: [] }); assert.deepEqual(await a.signIn('grok'), { error: 'install' }); a.grok = b.grok; assert.deepEqual(await a.signIn('grok'), { on: { grok: { by: 'plan' } }, active: 'grok' });
+  const used = [], grew = [], ai = connect({ provider: 'grok', base: 'http://m', plan: true }, (u) => used.push(u), (url, o) => a.relay('grok', new URL(url).pathname, '', new Request(url, o)));
+  assert.equal(await ai.say({ ...what, messages: [{ role: 'user', content: 'Was heißt „elastisch“?' }] }, undefined, (t) => grew.push(t)), 'Be brief.|Was heißt „elastisch“?'); assert.equal(grew[0], 'Be br'); assert.deepEqual([used[0].in, used[0].cached, used[0].out, used[0].usd], [15, 5, 2, 0]);
+  assert.match(await ai.say(what), /Student: Hi\n\nYou: Hello\n\nStudent: Why\?/); await new Promise((r) => setTimeout(r, 300)); assert.deepEqual(readdirSync(b.work), []);
+  const asked = b.calls().filter((c) => c[0] === '--prompt-file'); for (const c of asked) { assert.ok(!c.includes('--yolo') && c.includes('dontAsk') && c.includes('Bash')); assert.ok(b.calls().some((d) => d[0] === 'sessions' && d[2] === c[c.indexOf('--session-id') + 1])); }
+  assert.deepEqual((await a.disconnect('grok')).on, {}); assert.equal((await a.relay('grok', '/v1/responses', '', asks('POST', '{}'))).status, 401);
+});
+test('Grok on a plan: a limit, a lost login and a refusal are told apart', { skip: process.platform === 'win32' }, async () => {
+  for (const [said, code] of [['You hit your weekly usage limit', 'limit'], ['Not signed in. To authenticate', 'login'], ['HTTP 403 Forbidden', 'plan'], ['unknown effort', 'odd']]) {
+    const b = build(`console.log(JSON.stringify({ type: 'error', message: '${said}' })); process.exit(1)`), ai = connect({ provider: 'grok', base: 'http://m', plan: true }, null, (url, o) => b.grok.ask(o.body)); await assert.rejects(ai.say(what), (e) => e.code === code && e.message.length > 20);
+  }
 });

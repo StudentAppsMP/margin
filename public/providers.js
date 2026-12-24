@@ -1,4 +1,4 @@
-// The AI services a person can connect, each with their own key or login: Claude, OpenAI, Gemini and Grok.
+// The AI services a person can connect, each with their own login or key: Claude, OpenAI and Grok. Gemini is ready too, but not offered: take away its `off` to bring it back.
 // The page talks to the service directly. In the Mac and Windows app the request goes through the app, which adds the key, so the page never sees it.
 
 const PER = 1e6;
@@ -12,7 +12,8 @@ function readResponses(e, out) {
   if (e.type === 'response.incomplete') out.end = r?.incomplete_details?.reason === 'content_filter' ? 'declined' : 'cut';
   if (e.type === 'response.failed' || e.type === 'error') { const why = r?.error ?? e.error ?? e; out.error = code(why.code) ?? 'down'; out.said = why.message; }
 }
-/** `models`: quick for what has to be there at once, good for judgement and the chat, best for the notes. Prices are dollars for a million tokens: read, read from cache, written. */
+/** `models`: quick for what has to be there at once, good for judgement and the chat, best for the notes. Prices are dollars for a million tokens: read, read from cache, written.
+ * `patience`: how long to wait for the first word before a lighter model takes over. `pace`: how often the notes are renewed, where that differs. */
 export const PROVIDERS = {
   claude: {
     name: 'Claude', maker: 'Anthropic', site: 'https://api.anthropic.com', keys: 'https://platform.claude.com/settings/keys', sample: 'sk-ant-…', looks: /^sk-ant-\S{20,}$/,
@@ -35,24 +36,24 @@ export const PROVIDERS = {
   },
   openai: {
     name: 'OpenAI', maker: 'GPT models', site: 'https://api.openai.com', keys: 'https://platform.openai.com/api-keys', sample: 'sk-…', looks: /^sk-(?!ant-)\S{20,}$/,
-    models: { quick: 'gpt-6-luna', good: 'gpt-6.1-terra', best: 'gpt-6.2-sol' },
+    models: { quick: 'gpt-6-luna', good: 'gpt-6.1-terra', best: 'gpt-6.2-sol' }, patience: 12000,
     prices: { 'gpt-6-luna': [0.1, 0.01, 0.5], 'gpt-6.1-terra': [1, 0.05, 5], 'gpt-6.2-sol': [2, 0.1, 10] },
     list: '/v1/models', ids: (r) => (r.data ?? r.models)?.filter((m) => !m.visibility || m.visibility === 'list').map((m) => m.slug ?? m.id),
     head: (key) => ({ Authorization: `Bearer ${key}` }),
     // Only the lighter models can answer without thinking first.
-    ask: (q) => responses(q, q.tier === 'best' ? 'medium' : q.tier === 'quick' && /luna|terra/.test(q.model) ? 'none' : 'low'),
+    ask: (q) => responses(q, q.tier === 'quick' && /luna|terra/.test(q.model) ? 'none' : 'low'),
     read: readResponses,
   },
   gemini: {
-    name: 'Gemini', maker: 'Google', site: 'https://generativelanguage.googleapis.com', keys: 'https://aistudio.google.com/apikey', sample: 'AI Studio key', looks: /^(AIza|AQ\.)[\w.-]{20,}$/,
-    models: { quick: 'gemini-3.5-flash-lite', good: 'gemini-3.8-flash', best: 'gemini-3.8-flash' },
+    off: true, name: 'Gemini', maker: 'Google', site: 'https://generativelanguage.googleapis.com', keys: 'https://aistudio.google.com/apikey', sample: 'AI Studio key', looks: /^(AIza|AQ\.)[\w.-]{20,}$/,
+    models: { quick: 'gemini-3.5-flash-lite', good: 'gemini-3.5-flash-lite', best: 'gemini-3.8-flash' }, patience: 7000, pace: { words: 60, gap: 25000 },
     // The price of 3.8 Flash doubles with the new year.
     get prices() { const n = Date.now() < Date.UTC(2027, 0, 1) ? 1 : 2; return { 'gemini-3.5-flash-lite': [0.3, 0.03, 2.5], 'gemini-3.8-flash': [0.75 * n, 0.075 * n, 3.75 * n] }; },
     list: '/v1beta/models?pageSize=200', ids: (r) => r.models?.filter((m) => m.supportedGenerationMethods?.includes('generateContent')).map((m) => m.name.replace('models/', '')),
     head: (key) => ({ 'x-goog-api-key': key }),
     ask: ({ model, tier, system, messages, max, json }) => ({
       path: `/v1beta/models/${model}:streamGenerateContent?alt=sse`,
-      body: { store: false, systemInstruction: { parts: [{ text: system }] }, contents: messages.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })), generationConfig: { maxOutputTokens: max, ...(json ? { responseMimeType: 'application/json' } : {}), thinkingConfig: { thinkingLevel: tier === 'best' ? 'MEDIUM' : tier === 'quick' && model.includes('lite') ? 'MINIMAL' : 'LOW' } } },
+      body: { store: false, systemInstruction: { parts: [{ text: system }] }, contents: messages.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })), generationConfig: { maxOutputTokens: max, ...(json ? { responseMimeType: 'application/json' } : {}), thinkingConfig: { thinkingLevel: tier === 'quick' && model.includes('lite') ? 'MINIMAL' : 'LOW' } } },
     }),
     read(e, out) {
       const c = e.candidates?.[0], u = e.usageMetadata; for (const p of c?.content?.parts ?? []) if (p.text && !p.thought) out.text += p.text;
@@ -63,11 +64,11 @@ export const PROVIDERS = {
   },
   grok: {
     name: 'Grok', maker: 'xAI', site: 'https://api.grok.com', keys: 'https://console.x.ai', sample: 'xai-…', looks: /^xai-\S{20,}$/,
-    models: { quick: 'grok-4.3', good: 'grok-4.3', best: 'grok-4.7' },
+    models: { quick: 'grok-4.3', good: 'grok-4.3', best: 'grok-4.7' }, patience: 12000,
     prices: { 'grok-4.3': [1.25, 0.2, 2.5], 'grok-4.7': [2, 0.5, 6] },
     list: '/v1/models', ids: (r) => r.data?.map((m) => m.id),
     head: (key) => ({ Authorization: `Bearer ${key}` }),
-    ask: (q) => responses(q, q.tier === 'best' ? 'medium' : q.tier === 'quick' && q.model.includes('4.3') ? 'none' : 'low'),
+    ask: (q) => responses(q, q.tier === 'quick' && q.model.includes('4.3') ? 'none' : 'low'),
     read: readResponses,
   },
 };
@@ -80,8 +81,9 @@ const WORDS = {
   scope: (n) => [`This ${n} key isn’t allowed to ask the models. Create one with all permissions and connect it under Your AI.`, { permanent: true }],
   day: (n) => [`Today’s free requests at ${n} are used up. More come every day; captions carry on.`, { wait: 900000 }],
   odd: (n, said) => [`${n} turned the request down${said ? `: “${said.length > 180 ? `${said.slice(0, 180)}…` : said}”` : '.'}`, {}],
-  limit: () => ['You’ve reached a limit of your ChatGPT plan. Look under Usage in ChatGPT’s settings. Captions carry on.', { permanent: true }],
-  plan: () => ['Your ChatGPT plan can’t be used in other apps. Connect an API key instead, under Your AI.', { permanent: true }],
+  limit: (n) => [n === 'Grok' ? 'You’ve reached the limit of your Grok plan. Captions carry on.' : 'You’ve reached a limit of your ChatGPT plan. Look under Usage in ChatGPT’s settings. Captions carry on.', { permanent: true }],
+  login: (n) => [`You’re not logged in to ${n} any more. Connect it again under Your AI.`, { permanent: true }],
+  plan: (n) => [`Your ${n === 'OpenAI' ? 'ChatGPT' : n} plan can’t be used in other apps. Connect an API key instead, under Your AI.`, { permanent: true }],
   model: (n) => [`Your ${n} account can’t use the models Margin needs.`, { permanent: true }],
   region: (n) => [`${n} isn’t available for your account or country.`, { permanent: true }],
   busy: (n) => [`${n} is busy, or your account’s limit per minute is reached. Trying again in a minute; captions carry on.`, { wait: 60000 }],
@@ -93,7 +95,7 @@ const WORDS = {
 };
 export const failure = (kind, name, said) => { const [m, extra] = (WORDS[kind] ?? WORDS.down)(name, said); return Object.assign(new Error(m), { code: kind, ...extra }); };
 /** What a service's own error code means here. */
-const code = (c) => ({ insufficient_quota: 'credit', credit_balance_too_low: 'credit', subscription_sharing_usage_limit_exceeded: 'limit', subscription_sharing_usage_unavailable: 'busy', subscription_sharing_user_not_eligible: 'plan', subscription_sharing_user_unavailable: 'busy', subscription_sharing_v2_user_not_eligible: 'plan', invalid_api_key: 'key', signed_out: 'key', offline: 'offline', model_not_found: 'model', missing_scope: 'scope', rate_limit_exceeded: 'busy', unsupported_country_region_territory: 'region' })[c];
+const code = (c) => ({ insufficient_quota: 'credit', credit_balance_too_low: 'credit', subscription_sharing_usage_limit_exceeded: 'limit', subscription_sharing_usage_unavailable: 'busy', subscription_sharing_user_not_eligible: 'plan', subscription_sharing_user_unavailable: 'busy', subscription_sharing_v2_user_not_eligible: 'plan', invalid_api_key: 'key', signed_out: 'login', plan_limit: 'limit', plan_refused: 'plan', odd: 'odd', offline: 'offline', model_not_found: 'model', missing_scope: 'scope', rate_limit_exceeded: 'busy', unsupported_country_region_territory: 'region' })[c];
 export function diagnose(status, body = {}) {
   const e = typeof body.error === 'string' ? { message: body.error } : body.error ?? {}, said = `${e.message ?? ''} ${JSON.stringify(e.details ?? '')}`, known = code(e.code) ?? code(e.type); if (known) return known;
   if (status === 402 || /(no|any|all available|purchase) credits|credit balance/i.test(said) || (/billing/i.test(said) && status !== 429)) return 'credit';
@@ -147,9 +149,12 @@ export function connect(link, used, get = fetch, now = Date.now) {
   async function say(what, signal, onText) {
     const swapped = new Set();
     for (;;) {
-      const model = pick(what.tier);
-      try { return await once(model, what, signal, onText); }
+      const model = pick(what.tier), lighter = ['quick', 'good', 'best'].some((t) => use(p.models[t]) !== model && ready(use(p.models[t]))) && what.tier !== 'quick';
+      // Notes that come late are worth less than plainer ones that come now.
+      const late = new AbortController(), stop = () => late.abort(); signal?.addEventListener('abort', stop); if (signal?.aborted) stop(); let slow = false; const timer = p.patience && lighter ? setTimeout(() => { slow = true; stop(); }, p.patience) : 0;
+      try { return await once(model, what, late.signal, (t) => { clearTimeout(timer); onText?.(t); }); }
       catch (e) {
+        if (slow && !signal?.aborted) { resting[model] = now() + 600000; if (pick(what.tier) !== model) continue; delete resting[model]; throw failure('down', p.name); }
         if (signal?.aborted || !e.code) throw e;
         if (e.code === 'odd' && !plainly.has(model)) { plainly.add(model); continue; }
         if (e.code === 'model' && !swapped.has(model)) {
@@ -163,10 +168,10 @@ export function connect(link, used, get = fetch, now = Date.now) {
           delete resting[model];
         }
         throw e;
-      }
+      } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
     }
   }
   /** Whether it really answers, for the quick work and for the notes. A key can be valid and still not be allowed to ask anything. */
   const test = (signal) => Promise.all(['quick', 'best'].map((tier) => say({ task: 'chat', tier, system: 'You check a connection. Reply with one word.', messages: [{ role: 'user', content: 'Reply with the word: ready' }] }, signal)));
-  return { id, name: p.name, say, models, test, get sparing() { return free; } };
+  return { id, name: p.name, pace: p.pace, say, models, test, get sparing() { return free; } };
 }

@@ -26,6 +26,7 @@ export class Accounts {
   /** What the page may know. */
   status() {
     const on = Object.fromEntries(Object.keys(this.data.keys).map((id) => [id, { by: 'key' }]));
+    if (this.data.grok && this.grok) on.grok = { by: 'plan' };
     if (this.chatgpt?.on) on.openai = { by: 'plan', who: this.chatgpt.who };
     return { on, active: on[this.data.active] ? this.data.active : null };
   }
@@ -35,16 +36,19 @@ export class Accounts {
     // Whether it may also ask is what the page finds out next, with a real question.
     if (!r.ok) { const error = diagnose(r.status, await r.json().catch(() => ({}))); if (['key', 'region', 'busy', 'down'].includes(error)) return { error }; }
     if (id === 'openai' && this.chatgpt?.on) await this.chatgpt.signOut();
+    if (id === 'grok') this.data.grok = false;
     this.data.keys[id] = key; return this.settle(id);
   }
-  async signIn() {
-    try { await this.chatgpt.signIn(); } catch (e) { return { error: ['denied', 'cancelled', 'timeout'].includes(e.code) ? e.code : 'down' }; }
-    delete this.data.keys.openai; return this.settle('openai');
+  /** `id`: the service whose plan is to be used, OpenAI or Grok. */
+  async signIn(id = 'openai') {
+    try { await (id === 'grok' ? this.grok : this.chatgpt).signIn(); } catch (e) { return { error: ['denied', 'cancelled', 'timeout', 'install'].includes(e.code) ? e.code : 'down' }; }
+    if (id === 'grok') this.data.grok = true; delete this.data.keys[id]; return this.settle(id);
   }
-  async settle(id) { try { return await this.choose(id); } catch { delete this.data.keys[id]; if (id === 'openai') this.chatgpt?.forget(); this.data.active = null; return { error: 'keep' }; } }
+  async settle(id) { try { return await this.choose(id); } catch { delete this.data.keys[id]; if (id === 'openai') this.chatgpt?.forget(); if (id === 'grok') this.data.grok = false; this.data.active = null; return { error: 'keep' }; } }
   async choose(id) { if (PROVIDERS[id]) { this.data.active = id; await this.write(); } return this.status(); }
   async disconnect(id) {
     let kept = false; if (id === 'openai' && this.chatgpt?.on) kept = !(await this.chatgpt.signOut());
+    if (id === 'grok') this.data.grok = false;
     delete this.data.keys[id]; if (this.data.active === id) this.data.active = null; await this.write().catch(() => {}); return { ...this.status(), kept };
   }
 
@@ -52,6 +56,7 @@ export class Accounts {
   async relay(id, path, query, request) {
     if (!MAY[id]?.[request.method]?.test(path)) return answer(404, 'not_allowed');
     const p = PROVIDERS[id], plan = id === 'openai' && this.chatgpt?.on, body = request.method === 'POST' ? await request.text() : undefined, beta = request.headers.get('anthropic-beta');
+    if (id === 'grok' && this.data.grok) return path.endsWith('/models') ? new Response('{"data":[]}') : this.grok.ask(body, request.signal);
     const go = async (key) => { const { 'anthropic-dangerous-direct-browser-access': _, ...head } = p.head(key); return this.get(p.site + path + query, { method: request.method, body, signal: request.signal, redirect: 'error', headers: { ...head, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(id === 'claude' && beta ? { 'anthropic-beta': beta } : {}) } }); };
     try {
       let key = plan ? await this.chatgpt.token() : this.data.keys[id]; if (!key) return answer(401, 'signed_out');

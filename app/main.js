@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { headers } from '../scripts/headers.js';
 import { Accounts } from './accounts.js';
 import { ChatGPT } from './chatgpt.js';
+import { Grok } from './grok.js';
 
 const HOME = 'margin://app/', root = join(fileURLToPath(new URL('..', import.meta.url)), 'public'), mac = process.platform === 'darwin', HEADERS = headers();
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm' };
@@ -47,10 +48,11 @@ function open() {
 app.whenReady().then(async () => {
   accounts = new Accounts({ file: join(app.getPath('userData'), 'accounts'), get: (url, o) => net.fetch(url, { ...o, credentials: 'omit' }), lock: { encrypt: (t) => safeStorage.encryptStringAsync(t), decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result } });
   await accounts.open(); accounts.chatgpt = new ChatGPT({ box: accounts.box, browse: (url) => shell.openExternal(url), get: accounts.get });
+  accounts.grok = new Grok({ dir: join(app.getPath('userData'), 'grok') });
   protocol.handle('margin', serve); permissions();
   const on = (name, f) => ipcMain.handle(`margin:${name}`, (e, ...a) => { if (!ours(e.senderFrame?.url ?? '')) throw new Error('Not allowed'); return f(...a); });
   on('status', () => accounts.status()); on('connect', (id, key) => accounts.connect(id, key)); on('choose', (id) => accounts.choose(id)); on('disconnect', (id) => accounts.disconnect(id));
-  on('signIn', async () => { const r = await accounts.signIn(); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return r; }); on('cancel', () => accounts.chatgpt.cancel());
+  on('signIn', async (id) => { const r = await accounts.signIn(id === 'grok' ? 'grok' : 'openai'); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return r; }); on('cancel', () => { accounts.chatgpt.cancel(); accounts.grok.cancel(); });
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }] }, { role: 'windowMenu' }]) : null);
   open(); app.on('activate', () => { if (!win) open(); });
 });

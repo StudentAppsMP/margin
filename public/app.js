@@ -142,8 +142,8 @@ const pacer = new Pacer({
 let undo = null;     // takes back the last deletion, until new notes have been written
 let draft = null;   // the notes while they are still being written
 function choosePace() {
-  pacer.brain = realBrain; Object.assign(pacer, { firstWords: 20, words: 110, gap: 45000 });
-  if (!pacer.brain) pacer.blocked = { message: onClaude ? 'Claude isn’t available here, so there are no explanations. Captions still work.' : 'Connect your AI to get notes and answers. Captions work without it.' };
+  pacer.brain = realBrain; Object.assign(pacer, { firstWords: 20, words: 110, gap: 45000 }, realBrain?.pace);
+  if (!pacer.brain) pacer.blocked = { message: onClaude ? 'Claude isn’t available here, so there are no explanations. Captions still work.' : 'The transcript works without an account. AI notes, answers and corrections need your own Claude, ChatGPT or Grok account.' };
   else if (pacer.blocked && !pacer.blocked.code) pacer.blocked = null;
   aiTrouble = pacer.blocked;
 }
@@ -391,7 +391,7 @@ function renderWait() {
 function renderNotes() {
   const out = [];
   if (parked) out.push(el('div', { cls: 'note' }, el('p', {}, el('b', { textContent: nameOf(parked) }), ` is paused at ${clock(parked.seconds)}.`), el('button', { cls: 'mini', textContent: 'End it', on: endParked }), el('button', { cls: 'mini back', textContent: 'Go back to it', on: unpark })));
-  if (!realBrain && !onClaude && known && !nagged && phase === 'idle') out.push(el('div', { cls: 'note' }, el('p', {}, el('b', { textContent: 'Connect your AI. ' }), 'Margin then writes notes and answers with your own Claude, OpenAI or Gemini account.'), el('button', { cls: 'mini back', textContent: 'Connect', on: () => you.show() }), el('button', { cls: 'icon', ariaLabel: 'Not now', on: () => { nagged = true; renderNotes(); } }, icon('x'))));
+  if (!realBrain && !onClaude && known && !nagged && phase === 'idle') out.push(el('div', { cls: 'note' }, el('p', {}, el('b', { textContent: 'The transcript works without an account. ' }), 'AI notes, answers and corrections need your own Claude, ChatGPT or Grok account.'), el('button', { cls: 'mini back', textContent: 'Connect', on: () => you.show() }), el('button', { cls: 'icon', ariaLabel: 'Not now', on: () => { nagged = true; renderNotes(); } }, icon('x'))));
   if (trouble) out.push(el('div', { cls: 'note bad' }, el('p', {}, el('b', { textContent: `${trouble.title}. ` }), trouble.body ?? ''), el('button', { cls: 'icon', ariaLabel: 'Dismiss', on: () => { trouble = null; renderNotes(); } }, icon('x'))));
   if (behind) out.push(el('div', { cls: 'note' }, el('p', { textContent: `Captions are about ${behind} seconds behind. They will catch up; nothing is lost.` })));
   const key = out.map((n) => n.textContent).join('|'); if (key === renderNotes.key) return; renderNotes.key = key;
@@ -490,7 +490,9 @@ function renderInsight() {
     const terms = lecture.terms.filter((x) => x.topic === i);
     return keep(`topic${i}`, el('details', {}, el('summary', {}, ...setAll(t.topic.text)), t.explanation ? el('p', {}, ...setAll(t.explanation.text), ' ', ts(t.explanation.seg)) : null, terms.length ? concepts(terms) : null, t.points.length ? points(t.points) : null));
   }).reverse());
-  if (!n) notes.push(el('h2', { textContent: phase === 'done' ? 'No notes' : 'Listening for the first idea' }), el('p', { cls: 'empty', textContent: aiTrouble ? aiTrouble.message : phase === 'done' ? 'There wasn’t enough speech to explain.' : 'After a few sentences, the core concepts are explained here in plain words.' }));
+  const bare = !n && !realBrain && !onClaude;
+  if (bare) notes.push(el('h2', { textContent: 'Transcript only' }), el('p', { cls: 'empty', textContent: aiTrouble?.message ?? 'The transcript works without an account. AI notes, answers and corrections need your own Claude, ChatGPT or Grok account.' }), el('button', { cls: 'go', id: 'joinus', textContent: 'Connect an account', on: () => you.show() }));
+  else if (!n) notes.push(el('h2', { textContent: phase === 'done' ? 'No notes' : 'Listening for the first idea' }), el('p', { cls: 'empty', textContent: aiTrouble ? aiTrouble.message : phase === 'done' ? 'There wasn’t enough speech to explain.' : 'After a few sentences, the core concepts are explained here in plain words.' }));
   if (thinking && !n && !d) notes.splice(1, notes.length, el('div', { cls: 'bones', ariaLabel: 'Writing the first notes' }, ...[62, 100, 94, 71].map((w) => { const i = el('i'); i.style.width = `${w}%`; return i; })));
   fill($('now'), ...notes); renderAbout();
 
@@ -521,7 +523,7 @@ function reveal(t) { t.mark = lecture.spoken(); if (t.shown) return; t.shown = t
 function drop(t) { t.l.replies = t.l.replies.filter((x) => x !== t.r); if (turn === t) turn = null; renderAnswer(); }
 async function ask(t, q, byHand = false) {
   const { l, r, ctl } = t, brain = pacer.brain, run = ++t.runs, final = t.shown; t.sent = q; t.skip = false;
-  if (!brain || pacer.blocked) { r.failed = pacer.blocked?.message ?? 'There is no AI to answer.'; return renderAnswer(); }
+  if (!brain || pacer.blocked) { r.failed = !brain && !onClaude ? 'Answers need a Claude, ChatGPT or Grok account.' : pacer.blocked?.message ?? 'There is no AI to answer.'; return renderAnswer(); }
   t.open++; if (t.shown) { r.pending = true; renderAnswer(); }
   const body = { question: byHand ? `Answer the last question or problem raised in these words: ${l.tail(50)}` : q, open: !final, subject: l.title || l.auto, course: place(l), topic: l.now?.topic?.text, summary: l.summary, recent: l.tail(150), terms: l.terms.slice(-5).map(({ term, definition }) => ({ term, definition })) };
   // A later try knows more of the question, so its words replace those of an earlier one, never the other way round.
@@ -565,7 +567,7 @@ function renderAnswer() {
       r?.text ? el('button', { cls: 'icon', ariaLabel: 'Copy the answer', title: 'Copy the answer', on: () => copy(plain(`${r.text} ${r.why}`.trim()), 'Answer copied') }, icon('copy')) : null,
       on && pacer.brain ? el('button', { cls: 'mini', id: 'now2', title: 'Answer what was just said (A)', disabled: !lecture.segments.length || Boolean(r?.pending), textContent: 'Answer now', on: answerNow }) : null),
     r ? el('p', { cls: 'asked' }, ...setAll(lecture.amend(r.question || r.heard, 1e9)), ' ', r.seg ? ts(r.seg) : null) : null,
-    r?.text ? el('p', { cls: 'said' }, ...setAll(r.text)) : r?.failed ? el('p', { cls: 'none', textContent: r.failed }) : r ? el('div', { cls: 'bones', ariaLabel: 'Answering' }, el('i'), el('i')) : !pacer.brain && !onClaude ? el('p', { cls: 'none' }, 'Answers come from your own AI account. ', el('button', { cls: 'mini back', textContent: 'Connect it', on: () => you.show() })) : el('p', { cls: 'none', textContent: aiTrouble && !pacer.brain ? aiTrouble.message : all.length ? 'The professor has moved on. The next question is answered here.' : 'When the professor asks the room a question, the best answer appears here at once.' }),
+    r?.text ? el('p', { cls: 'said' }, ...setAll(r.text)) : r?.failed ? el('p', { cls: 'none', textContent: r.failed }) : r ? el('div', { cls: 'bones', ariaLabel: 'Answering' }, el('i'), el('i')) : !pacer.brain && !onClaude ? el('p', { cls: 'none' }, 'Answers need a Claude, ChatGPT or Grok account. ', el('button', { cls: 'mini back', textContent: 'Connect it', on: () => you.show() })) : el('p', { cls: 'none', textContent: aiTrouble && !pacer.brain ? aiTrouble.message : all.length ? 'The professor has moved on. The next question is answered here.' : 'When the professor asks the room a question, the best answer appears here at once.' }),
     r?.why ? el('p', { cls: 'because' }, ...setAll(r.why)) : null,
   ].filter(Boolean));
 }

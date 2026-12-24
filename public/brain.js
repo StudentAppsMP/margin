@@ -14,7 +14,7 @@ const one = (content) => [{ role: 'user', content }];
 export function brainOf(ai) {
   const say = (task, tier, system, messages, signal, onText) => ai.say({ task, tier, system, messages }, signal, onText);
   return {
-    name: ai.name,
+    name: ai.name, pace: ai.pace,
     /** Few requests are left, so the ones that can be spared are left out. */
     get sparing() { return Boolean(ai.sparing); },
     notes: async (body, signal, onDraft) => {
