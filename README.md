@@ -75,6 +75,7 @@ Ask before you transcribe a lecture. Some universities and countries require per
 | File | Job |
 | --- | --- |
 | `public/sources.js` | The microphone, and the ways to get words |
+| `public/download.js` | Finds the app for the visitor's computer on the Releases page |
 | `app/grok.js` | Grok on the person's plan, through Grok Build |
 | `public/providers.js` | Talking to Claude, OpenAI, Gemini and Grok: requests, prices, errors |
 | `public/account.js`, `public/usage.js` | Connecting an AI, and counting what it used |

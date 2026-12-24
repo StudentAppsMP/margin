@@ -3,6 +3,7 @@ import { Lecture, LINGER, Pacer, clock, countWords, courseMarkdown, courseMemory
 import { Typer } from './typer.js';
 import { PageSource, DictationSource, BrowserSource } from './sources.js';
 import { viewersClaude } from './brain.js';
+import { findApp } from './download.js';
 import { account } from './account.js';
 import { Ear, LEAVES, distance, readAnswer } from './quick.js';
 import { norm } from './insights.js';
@@ -53,7 +54,6 @@ const lectures = () => shelf.list(), courseName = (id) => courses.find((c) => c.
 const busy = () => ['live', 'starting', 'paused', 'stopping'].includes(phase);
 const elapsed = () => lecture.seconds + (ranAt ? (performance.now() - ranAt) / 1000 : 0);
 
-const APPS = false;   // whether the Releases page has the Mac and Windows apps
 const onClaude = Boolean(window.claude?.use);   // the page on claude.ai, where the visitor's own Claude answers
 let known = false, nagged = false;   // known: it has been looked up whether an AI is connected. nagged: the hint about that was closed
 
@@ -103,7 +103,7 @@ async function detect() {
     window.claude.use('dictation').then((d) => { if (d) { choices.dictation = { api: d }; if (phase === 'idle' || phase === 'done') chooseEngine(); } });
     const a = store.get('asked'); if (a && Date.now() - a.at < 60000 && phase !== 'live') trouble = { title: 'Press Start once more', body: 'If you just allowed the microphone, Margin is ready to listen now.' };
   } else {
-    $('getapp').hidden = !APPS || you.app || !matchMedia('(hover:hover)').matches;
+    if (!you.app) findApp().then((a) => { you.offer(a); $('getapp').hidden = !a.system; $('getapp').querySelector('small').textContent = a.url ? '' : 'soon'; $('getapp').onclick = () => { if (!a.url) return toast('The app can be downloaded here soon'); el('a', { href: a.url, target: '_blank', rel: 'noreferrer' }).click(); toast(a.system === 'win' ? 'If Windows warns you, choose More info, then Run anyway' : 'Open the file and drag Margin to Applications'); }; });
     you.load().finally(() => { known = true; renderNotes(); });
     choices = { page: await hasEngine() && {}, browser: spoken }; chooseEngine();
   }

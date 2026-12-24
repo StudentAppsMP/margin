@@ -7,9 +7,9 @@ import { TASKS, Usage, add, dayOf, money, tokens } from './usage.js';
 const NAMES = Object.keys(PROVIDERS), app = globalThis.marginApp ?? null;
 const PAGE = 'https://claude.ai/artifact/XYY9rxZcW5BVwSdK8amgfY';   // Margin on claude.ai, where a Claude subscription can be used
 
-/** `lecture`: hears about usage too. `changed`: another AI answers from now on. `download`: where the app is, once there is one. */
-export function account({ $, el, store, toast, lecture, changed, download }) {
-  const usage = new Usage(store); let fixed = null, state = { active: null, on: {} }, picking = false, way = 'login', busy = null, error = '', joined = null, chosen = null;   // joined: the service that has just been connected. chosen: a login that only the app has
+/** `lecture`: hears about usage too. `changed`: another AI answers from now on. */
+export function account({ $, el, store, toast, lecture, changed }) {
+  const usage = new Usage(store); let fixed = null, state = { active: null, on: {} }, picking = false, way = 'login', busy = null, error = '', joined = null, offer = null, taken = false;   // joined: the service that has just been connected. offer: the app for this computer, on the website. taken: its download was started
   // The key: kept for next time, or only until the tab is closed.
   const session = { get() { try { return JSON.parse(sessionStorage.getItem('margin.keys')) ?? {}; } catch { return {}; } }, set(v) { try { sessionStorage.setItem('margin.keys', JSON.stringify(v)); } catch { /* it lasts until the page is reloaded */ } } };
   let keys = {};
@@ -90,17 +90,18 @@ export function account({ $, el, store, toast, lecture, changed, download }) {
     const open = !fixed && (picking || !state.active); $('pickai').hidden = !open; if (!open) return;
     $('bylogin').setAttribute('aria-pressed', way === 'login'); $('bykey').setAttribute('aria-pressed', way === 'key'); $('services').hidden = way !== 'login'; $('aiform').hidden = way !== 'key'; $('aimsg').replaceChildren(...[].concat(error));
     const row = (name, note, go, props = {}) => { const link = typeof go === 'string', b = el(link ? 'a' : 'button', { ...(link ? { href: go, target: '_blank', rel: 'noreferrer' } : { type: 'button', on: go }), ...props }, el('b', { textContent: name }), el('small', { textContent: note })); return b; };
-    // On a website only Claude can use a plan, on its own page. The other two logins need a program on the person's computer, so choosing one says how to go on.
-    const plan = (id, name, note) => (app ? row(name, busy?.id === id ? 'Waiting for your browser…' : note, () => signIn(id), { disabled: Boolean(busy) }) : row(name, `${note}, in the Mac and Windows app`, () => { chosen = chosen === id ? null : id; draw(); }, { ariaExpanded: String(chosen === id) }));
-    $('services').replaceChildren(plan('openai', 'ChatGPT', 'Uses your ChatGPT plan'), row('Claude', 'Uses your Claude plan. Opens Margin on claude.ai; lectures saved here stay here.', PAGE), plan('grok', 'Grok', 'Uses your SuperGrok or X Premium plan'),
-      row('Gemini', 'Connects with an API key. Google has free ones.', () => pick('key')));
-    if (chosen) $('services').children[chosen === 'openai' ? 0 : 2].after(el('div', { cls: 'how' }, el('p', { textContent: chosen === 'openai' ? 'OpenAI only lets programs on your computer use a ChatGPT plan, not websites. Open Margin’s app and choose ChatGPT there.' : 'Grok’s login runs through a program on your computer, which a website can’t reach. Open Margin’s app and choose Grok there.' }),
-      el('div', {}, download ? el('a', { cls: 'go', href: download, target: '_blank', rel: 'noreferrer', textContent: 'Get the app' }) : null, el('button', { type: 'button', cls: 'mini', textContent: 'Use an API key here instead', on: () => pick('key') }))));
+    // On a website only Claude can use a plan, on its own page. The other two logins need a program on the person's computer: Margin's app.
+    const get = () => (!offer?.system ? null : offer.url ? el('a', { cls: 'go', href: offer.url, target: '_blank', rel: 'noreferrer', textContent: 'Download app', on: () => { taken = true; setTimeout(draw); } }) : el('small', { cls: 'soon', textContent: 'Download coming soon' }));
+    const plan = (id, name, note, more = '') => (app ? row(name, busy?.id === id ? 'Waiting for your browser…' : note, () => signIn(id), { disabled: Boolean(busy) }) : el('div', { cls: 'far' }, el('div', {}, el('b', { textContent: name }), el('small', {}, `${note} ${offer?.system ? 'in Margin’s app.' : 'in Margin’s app for Mac and Windows.'}`, ...more)), get()));
+    $('needsapp').hidden = Boolean(app) || way !== 'login';
+    $('services').replaceChildren(plan('openai', 'ChatGPT', 'Uses your ChatGPT plan'), plan('grok', 'Grok', 'Uses your SuperGrok or X Premium plan', [' Also needs xAI’s free ', out('https://x.ai/cli', 'Grok Build'), '.']),
+      ...(taken && offer.system ? [el('p', { cls: 'first', textContent: offer.system === 'win' ? 'Open the downloaded file. If Windows warns you, choose More info, then Run anyway. Then connect your AI in the app.' : 'Open the downloaded file and drag Margin to Applications. If your Mac refuses to open it, allow it under System Settings, Privacy & Security. Then connect your AI in the app.' })] : []),
+      row('Claude', 'Uses your Claude plan. Opens Margin on claude.ai; lectures saved here stay here.', PAGE), row('Gemini', 'Connects with an API key. Google has free ones.', () => pick('key')));
     $('aikey').disabled = $('joinai').disabled = Boolean(busy); $('joinai').firstElementChild.nextElementSibling.textContent = busy ? 'Checking' : 'Connect'; $('joinai').classList.toggle('wait', Boolean(busy)); $('keep').hidden = Boolean(app);
     $('aihelp').replaceChildren('Get a key from ', out(PROVIDERS.claude.keys, 'Claude'), ', ', out(PROVIDERS.openai.keys, 'OpenAI'), ', ', out(PROVIDERS.grok.keys, 'Grok'), ' or ', out(PROVIDERS.gemini.keys, 'Gemini'), '. Google has free Gemini keys with a daily limit, and may use what’s sent with them to improve its products. For the others, a key is billed separately from a ChatGPT, Claude or Grok plan. To use your plan, log in instead.');
     $('others').replaceChildren(...NAMES.filter((id) => state.on[id] && id !== state.active).map((id) => el('button', { type: 'button', cls: 'mini', disabled: Boolean(busy), textContent: `Use ${named(id)}, already connected`, on: async () => { await choose(id); picking = false; error = ''; use(); } })));
   }
-  function pick(w) { if (busy) return; chosen = null; way = w; error = ''; $('aikey').value = ''; draw(); if (w === 'key') $('aikey').focus(); }
+  function pick(w) { if (busy) return; way = w; error = ''; $('aikey').value = ''; draw(); if (w === 'key') $('aikey').focus(); }
   function drawUsage() {
     const id = active(); const show = id && !joined && !(picking && !fixed); $('spent').hidden = !show; $('clearuse').hidden = !show || !usage.sum(id).n; if (!show) return;
     const day = dayOf(), l = lecture(), sums = [['This lecture', l.segments.length ? l.used ?? { in: 0, out: 0, usd: 0 } : null], ['Today', usage.sum(id, day)], ['This month', usage.sum(id, day.slice(0, 7))], ['In all', usage.sum(id)]].filter(([, s]) => s), all = usage.sum(id), pays = paid(id);
@@ -110,7 +111,7 @@ export function account({ $, el, store, toast, lecture, changed, download }) {
     $('tasksbox').hidden = !rows.length;
     $('usefine').replaceChildren(...(!all.n ? ['Nothing used yet.'] : fixed ? ['Estimated from the length of the texts. ', out('https://claude.ai/settings/usage', 'See what’s left of your plan'), '.'] : id === 'grok' && !pays ? ['As Grok counts them. They count towards your Grok plan.'] : pays ? [`As ${PROVIDERS[id].name} counts them. This month that is ${money(usage.sum(id, day.slice(0, 7)).usd)} at list prices${id === 'gemini' ? ', or nothing with a free key' : ''}.`] : ['As OpenAI counts them. ', out('https://chatgpt.com/settings/usage', 'See what’s left of your plan'), '.']));
   }
-  const show = () => { joined = chosen = null; picking = false; way = 'login'; error = ''; if (!state.active && !fixed) picking = true; $('account').showModal(); draw(); };
+  const show = () => { joined = null; picking = false; way = 'login'; error = ''; if (!state.active && !fixed) picking = true; $('account').showModal(); draw(); };
   $('youai').addEventListener('click', show);
   $('account').addEventListener('close', () => { joined = null; $('aikey').value = ''; if (busy) { busy.abort(); busy = null; app?.cancel(); } });
   $('account').firstElementChild.addEventListener('submit', (e) => { if (e.submitter?.id !== 'joinai') return; e.preventDefault(); if (!busy && way === 'key') join($('aikey').value.trim()); });
@@ -119,5 +120,5 @@ export function account({ $, el, store, toast, lecture, changed, download }) {
   $('bylogin').addEventListener('click', () => pick('login')); $('bykey').addEventListener('click', () => pick('key'));
   $('clearuse').addEventListener('click', () => { const old = usage.days(); usage.clear(); draw(); toast('Usage cleared', { name: 'Undo', go: () => { store.set('usage', old); draw(); } }); });
   drawButton();
-  return { load, show, used, app: Boolean(app), /** claude.ai: the viewer's own Claude, or nothing. */ fix(ai) { fixed = { brain: ai ? brainOf(ai) : null }; if (ai) use(); else { fixed = null; changed(null); } }, get name() { const id = active(); return id ? named(id) : 'The AI'; } };
+  return { load, show, used, app: Boolean(app), offer(o) { offer = o; draw(); }, /** claude.ai: the viewer's own Claude, or nothing. */ fix(ai) { fixed = { brain: ai ? brainOf(ai) : null }; if (ai) use(); else { fixed = null; changed(null); } }, get name() { const id = active(); return id ? named(id) : 'The AI'; } };
 }

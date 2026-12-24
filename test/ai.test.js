@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PROVIDERS, connect, cost, diagnose } from '../public/providers.js';
 import { Usage, dayOf, money, tokens } from '../public/usage.js';
+import { fileFor, findApp } from '../public/download.js';
 import { brainOf } from '../public/brain.js';
 import { Accounts } from '../app/accounts.js';
 import { Grok } from '../app/grok.js';
@@ -177,4 +178,9 @@ test('Grok on a plan: a limit, a lost login and a refusal are told apart', { ski
   for (const [said, code] of [['You hit your weekly usage limit', 'limit'], ['Not signed in. To authenticate', 'login'], ['HTTP 403 Forbidden', 'plan'], ['unknown effort', 'odd']]) {
     const b = build(`console.log(JSON.stringify({ type: 'error', message: '${said}' })); process.exit(1)`), ai = connect({ provider: 'grok', base: 'http://m', plan: true }, null, (url, o) => b.grok.ask(o.body)); await assert.rejects(ai.say(what), (e) => e.code === code && e.message.length > 20);
   }
+});
+test('the download fits the computer, and there is none before a release', async () => {
+  const at = 'https://github.com/eednnwjennkdjwr/margin/releases/download/v2.0.0/', files = ['Margin-mac-arm64.dmg', 'Margin-mac-x64.dmg', 'Margin-Setup.exe'].map((name) => ({ name, browser_download_url: at + name })), win = { userAgent: 'Mozilla/5.0 (Windows NT 10.0)' };
+  assert.equal(fileFor(files, 'win'), `${at}Margin-Setup.exe`); assert.equal(fileFor(files, 'mac'), `${at}Margin-mac-arm64.dmg`); assert.equal(fileFor(files, 'mac', 'x86'), `${at}Margin-mac-x64.dmg`); assert.equal(fileFor([{ name: 'a.exe', browser_download_url: 'https://example.com/a.exe' }], 'win'), null);
+  assert.equal((await findApp(win, async () => json(200, { assets: files }))).url, `${at}Margin-Setup.exe`); assert.equal((await findApp(win, async () => json(404, {}))).url, null); assert.match((await findApp(win, async () => json(403, {}))).url, /releases\/latest/); assert.equal((await findApp({ userAgent: 'iPhone Mobile' }, null)).system, null);
 });
