@@ -5,7 +5,7 @@ const PER = 1e6;
 /** `models`: quick for what has to be there at once, good for judgement and the chat, best for the notes. Prices are dollars for a million tokens: read, read from cache, written. */
 export const PROVIDERS = {
   claude: {
-    name: 'Claude', maker: 'Anthropic', site: 'https://api.anthropic.com', keys: 'https://platform.claude.com/settings/keys', sample: 'sk-ant-…', looks: /^sk-ant-\S{20,}$/,
+    name: 'Claude', maker: 'Anthropic', site: 'https://api.anthropic.com', keys: 'https://platform.claude.com/settings/keys', balance: 'https://platform.claude.com/settings/billing', sample: 'sk-ant-…', looks: /^sk-ant-\S{20,}$/,
     models: { quick: 'claude-haiku-5-5', good: 'claude-sonnet-5-6', best: 'claude-opus-5-6' },
     prices: { 'claude-haiku-5-5': [0.1, 0.01, 0.5], 'claude-sonnet-5-6': [2, 0.1, 10], 'claude-opus-5-6': [4, 0.2, 20] },
     list: '/v1/models?limit=100', ids: (r) => r.data?.map((m) => m.id),
@@ -24,7 +24,7 @@ export const PROVIDERS = {
     },
   },
   openai: {
-    name: 'OpenAI', maker: 'GPT models', site: 'https://api.openai.com', keys: 'https://platform.openai.com/api-keys', sample: 'sk-…', looks: /^sk-(?!ant-)\S{20,}$/,
+    name: 'OpenAI', maker: 'GPT models', site: 'https://api.openai.com', keys: 'https://platform.openai.com/api-keys', balance: 'https://platform.openai.com/settings/organization/billing/overview', sample: 'sk-…', looks: /^sk-(?!ant-)\S{20,}$/,
     models: { quick: 'gpt-6-luna', good: 'gpt-6.1-terra', best: 'gpt-6.2-sol' },
     prices: { 'gpt-6-luna': [0.1, 0.01, 0.5], 'gpt-6.1-terra': [1, 0.05, 5], 'gpt-6.2-sol': [2, 0.1, 10] },
     list: '/v1/models', ids: (r) => (r.data ?? r.models)?.filter((m) => !m.visibility || m.visibility === 'list').map((m) => m.slug ?? m.id),
@@ -43,7 +43,7 @@ export const PROVIDERS = {
     },
   },
   gemini: {
-    name: 'Gemini', maker: 'Google', site: 'https://generativelanguage.googleapis.com', keys: 'https://aistudio.google.com/apikey', sample: 'AI Studio key', looks: /^(?!sk-)[\w.-]{30,}$/,
+    name: 'Gemini', maker: 'Google', site: 'https://generativelanguage.googleapis.com', keys: 'https://aistudio.google.com/apikey', balance: 'https://aistudio.google.com/billing', sample: 'AI Studio key', looks: /^(?!sk-)[\w.-]{30,}$/,
     models: { quick: 'gemini-3.5-flash-lite', good: 'gemini-3.8-flash', best: 'gemini-3.8-flash' },
     // The price of 3.8 Flash doubles with the new year.
     get prices() { const n = Date.now() < Date.UTC(2027, 0, 1) ? 1 : 2; return { 'gemini-3.5-flash-lite': [0.3, 0.03, 2.5], 'gemini-3.8-flash': [0.75 * n, 0.075 * n, 3.75 * n] }; },

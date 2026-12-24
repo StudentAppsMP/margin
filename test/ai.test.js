@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PROVIDERS, connect, cost, diagnose } from '../public/providers.js';
-import { Usage, dayOf, money, tokens } from '../public/usage.js';
+import { Usage, amount, dayOf, low, money, tokens } from '../public/usage.js';
 import { brainOf } from '../public/brain.js';
 import { Accounts } from '../app/accounts.js';
 import { ChatGPT, identity } from '../app/chatgpt.js';
@@ -115,4 +115,14 @@ test('the server gives out the page and nothing beside it', async () => {
   const csp = r.headers.get('content-security-policy'); assert.equal(csp, headers()['Content-Security-Policy']); for (const p of Object.values(PROVIDERS)) assert.ok(csp.includes(p.site));
   for (const path of ['/..%2fpackage.json', '/%2e%2e/server.js', '/package.json', '/nothing.js']) assert.equal((await fetch(at + path)).status, 404); assert.equal((await fetch(at, { method: 'POST' })).status, 405);
   const js = await fetch(`${at}/app.js`), again = await fetch(`${at}/app.js`, { headers: { 'If-None-Match': js.headers.get('etag') } }); assert.match(js.headers.get('content-encoding'), /br|gzip/); assert.equal(again.status, 304);
+});
+
+test('credit counts down from the balance entered, warns once, and survives clearing the counter', () => {
+  const mem = {}, u = new Usage({ get: (k, d) => structuredClone(mem[k]) ?? d, set: (k, v) => { mem[k] = v; } });
+  assert.equal(u.credit('claude'), null); assert.equal(u.spend('claude', 1), false);
+  u.setCredit('claude', 5); assert.equal(u.spend('claude', 4), false); assert.equal(u.credit('claude').left, 1); assert.equal(low(u.credit('claude')), false);
+  assert.equal(u.spend('claude', 0.6), true); assert.equal(u.spend('claude', 0.1), false); u.clear(); assert.ok(Math.abs(u.credit('claude').left - 0.3) < 1e-9);
+  u.spend('claude', 9); assert.equal(u.credit('claude').left, 0); assert.equal(u.credit('openai'), null);
+  u.setCredit('claude', null); assert.equal(u.credit('claude'), null);
+  assert.deepEqual(['5', '4,50', '$4.50', ' 12.5 €', 'five', '1.234,50', '-3', ''].map(amount), [5, 4.5, 4.5, 12.5, null, null, null, null]);
 });

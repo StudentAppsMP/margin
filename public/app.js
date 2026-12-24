@@ -14,6 +14,7 @@ import { wake } from './alive.js';
 import { settle as fill } from './settle.js';
 import { heard, load as loadMaths, plain, ready as mathsReady, set as formula, setAll } from './maths.js';
 import { HELLO, backdrop, hero, logo, preview } from './scenes.js';
+import { game } from './run.js';
 
 const $ = (id) => document.getElementById(id), body = document.body;
 /** Everything shown is set as text, never as markup: speech and AI answers can contain anything. */
@@ -223,29 +224,31 @@ function unpark() {
 function endParked() { parked = null; store.set('open', null); toast('Lecture ended and saved'); renderAll(); }
 /** Fades the new page in. */
 function enter() { for (const n of [$('top'), $('intro'), $('left')]) { n.classList.remove('enter'); void n.offsetWidth; n.classList.add('enter'); } }
-async function goto(course) { if (occupied()) return; park(); here = course; store.set('here', here); fresh(); closeDrawer(); enter(); }
+let listing = false;   // the page with every lecture is open, instead of the start page
+async function goto(course, list = false) { if (occupied()) return; park(); listing = list; here = course; store.set('here', here); fresh(); closeDrawer(); enter(); }
 const day = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 function renderSaved() {
   const all = lectures(), n = (id) => all.filter((l) => (l.course || '') === id).length, active = phase === 'idle' ? here : lecture.course || null;
   const row = ({ id, name }) => { const b = el('button', { on: () => goto(id) }, icon('course'), el('span', { textContent: name }), el('small', { textContent: n(id) || '' })); b.setAttribute('aria-current', active === id); return b; };
-  $('courses').replaceChildren(...courses.map(row), ...(courses.length ? [] : [el('p', { textContent: 'Make one with the plus for each subject you take.' })])); $('new').setAttribute('aria-current', active === '');
+  $('courses').replaceChildren(...courses.map(row), ...(courses.length ? [] : [el('p', { textContent: 'Make one with the plus for each subject you take.' })])); $('new').setAttribute('aria-current', active === '' && !listing); $('all').setAttribute('aria-current', active === '' && listing); $('all').querySelector('small').textContent = all.length || '';
   $('course').replaceChildren(el('option', { value: '', textContent: 'No course' }), ...courses.map((c) => el('option', { value: c.id, textContent: c.name })), el('option', { value: '+', textContent: 'Add a course…' }));
   $('course').value = phase === 'idle' ? here : lecture.course || '';
   renderHello(); renderList();
 }
 function renderHello() {
   const [hi, line] = HELLO[Looks.current] ?? ['', 'What are you learning today?'], h = new Date().getHours();
-  $('greet').hidden = Boolean(here); $('greet').textContent = hi || (h < 5 ? 'Still up?' : h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.');
-  $('hello').querySelector('h1').textContent = courseName(here) || line; $('manage').hidden = !here;
+  $('greet').hidden = Boolean(here) || listing; $('greet').textContent = hi || (h < 5 ? 'Still up?' : h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.');
+  $('hello').querySelector('h1').textContent = courseName(here) || (listing ? 'Your lectures' : line); body.toggleAttribute('data-home', !here && !listing); body.toggleAttribute('data-listing', listing); $('manage').hidden = !here;
 }
 /** The lectures of a course, or all of them on the home page. A search looks through everything that was said and noted. */
 function renderList() {
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean), mine = lectures().filter((l) => (here ? l.course === here : true));
   const text = (l) => [nameOf(l), l.description, l.summary, courseName(l.course), ...(l.terms ?? []).map((t) => t.term), ...l.segments.map((s) => s.text)].join(' ').toLowerCase(), found = words.length ? mine.filter((l) => { const t = text(l); return words.every((w) => t.includes(w)); }) : mine;
-  $('getcourse').hidden = !mine.length; $('empty').hidden = mine.length > 0 || words.length > 0; $('shelf').hidden = !$('empty').hidden;
-  $('empty').querySelector('h2').textContent = here ? 'Nothing recorded here yet' : 'Your lectures start here';
+  const home = !here && !listing && !words.length;   // the start page has the game instead of the lectures; a search still finds them from there
+  $('getcourse').hidden = !mine.length; $('game').hidden = !home; $('empty').hidden = home || mine.length > 0 || words.length > 0; $('shelf').hidden = home || !$('empty').hidden;
+  $('empty').querySelector('h2').textContent = here ? 'Nothing recorded here yet' : 'No lectures yet';
   $('empty').querySelector('p').textContent = here ? 'What you record in this course is remembered, so later questions don’t repeat what’s been answered.' : 'Press Start listening when the professor begins. Every lecture is kept here with its notes, answers and transcript.';
-  $('shelf').querySelector('h2').textContent = !words.length ? (here ? 'Lectures' : 'Your lectures') : found.length ? `${found.length} ${found.length === 1 ? 'lecture mentions' : 'lectures mention'} this` : 'No lecture mentions this';
+  $('shelf').querySelector('h2').textContent = !words.length ? (here ? 'Lectures' : '') : found.length ? `${found.length} ${found.length === 1 ? 'lecture mentions' : 'lectures mention'} this` : 'No lecture mentions this';
   $('list').replaceChildren(...found.slice(0, 60).map((l) => {
     const del = el('button', { cls: 'icon', ariaLabel: `Delete ${nameOf(l)}`, on: () => twice(del, 'Press again to delete this lecture', () => { shelf.drop(l.id); if (parked?.id === l.id) { parked = null; store.set('open', null); renderNotes(); } renderSaved(); }) }, icon('trash'));
     const about = [!here && courseName(l.course), l.description].filter(Boolean).join(': ');
@@ -726,12 +729,13 @@ $('full').addEventListener('click', () => Full.toggle()); document.addEventListe
 
 /* ---------- looks ---------- */
 const tiles = [];
+const runner = game({ box: $('game'), ready: () => body.dataset.view === 'idle' && !$('game').hidden && !body.classList.contains('drawer'), best: { get: () => store.get('best', 0), set: (n) => store.set('best', n) } });
 const alive = wake({ scene: $('scene'), hero: $('hero'), view: () => body.dataset.view === 'idle' });
 new MutationObserver(() => alive.go()).observe(body, { attributes: true, attributeFilter: ['data-view'] });
 /** These pictures come from scenes.js and hold nothing that anybody typed. */
 function drawLook() {
   const id = Looks.current; $('scene').innerHTML = backdrop(id); $('logo').innerHTML = logo(id); $('hero').innerHTML = hero(id); body.toggleAttribute('data-snow', id === 'christmas');
-  for (const b of tiles) b.setAttribute('aria-pressed', b.dataset.look === id); $('auto').checked = Looks.auto; renderHello(); alive.dress(id);
+  for (const b of tiles) b.setAttribute('aria-pressed', b.dataset.look === id); $('auto').checked = Looks.auto; renderHello(); alive.dress(id); runner.dress(id);
 }
 /** The new look opens like a circle from where it was chosen. */
 async function changeLook(id, from) {
@@ -807,6 +811,7 @@ const closeDrawer = () => body.classList.remove('drawer'), wide = matchMedia('(m
 $('start').addEventListener('click', start); $('pause').addEventListener('click', pause); $('stop').addEventListener('click', stop);
 for (const b of [$('settings'), $('change')]) b.addEventListener('click', () => { closeDrawer(); $('setter').showModal(); });
 $('new').addEventListener('click', async () => { await goto(''); if (phase === 'idle' && matchMedia('(hover:hover)').matches) $('title').focus(); });
+$('all').addEventListener('click', () => goto('', true));
 $('addcourse').addEventListener('click', () => nameCourse('', (id) => { if (!busy()) goto(id); })); $('cancel').addEventListener('click', () => $('namer').close());
 $('rename').addEventListener('click', () => nameCourse(here));
 $('remove').addEventListener('click', () => twice($('remove'), 'Press again to delete this course. Its lectures are kept.', () => { const id = here; courses = courses.filter((c) => c.id !== id); store.set('courses', courses); for (const l of lectures().filter((x) => x.course === id)) shelf.put({ ...l, course: '' }); if (parked?.course === id) parked.course = ''; goto(''); }));
@@ -823,7 +828,8 @@ function stepBack() {
   if (asking !== null) { closeBest(); return $('ask').focus(); }
   if (f?.matches('input,select,textarea')) return f.blur();
   if (viewing) { viewing = null; return renderAnswer(); }
-  if (phase === 'done') return parked ? unpark() : goto(lecture.course || '');
+  if (phase === 'done') return parked ? unpark() : goto(lecture.course || '', !lecture.course);
+  if (listing) return goto('');
   if (parked) unpark();
 }
 const KEYS = [
@@ -832,7 +838,7 @@ const KEYS = [
   ['D', 'Download the notes', () => { const b = $(phase === 'idle' ? 'getcourse' : 'copy'); if (!b.hidden && !b.disabled) b.click(); }], ['F', 'Full screen', () => Full.toggle()], ['Z', 'Text size: small, medium or large', () => nextSize()], ['L', 'Change the look', () => $('looks').click()], [',', 'Settings', () => $('settings').click()],
   ['B', 'Show or hide the sidebar', () => { if (!wide.matches) body.classList.toggle('drawer'); else body.classList.toggle('folded'); }], ['?', 'Show these shortcuts', () => $('keys').click()],
 ];
-$('keylist').append(...[...KEYS, ['Del', 'Delete the selected words of the transcript'], ['Ctrl K', 'Search your lectures'], ['↑ ↓', 'Move through lectures and courses'], ['Esc', 'Close, or go back']].map(([k, what]) => el('div', {}, el('dt', {}, el('kbd', { textContent: k })), el('dd', { textContent: what }))));
+$('keylist').append(...[...KEYS, ['Del', 'Delete the selected words of the transcript'], ['Ctrl K', 'Search your lectures'], ['↑ ↓', 'Move through lectures and courses'], ['Space', 'Play the game on the start page'], ['Esc', 'Close, or go back']].map(([k, what]) => el('div', {}, el('dt', {}, el('kbd', { textContent: k })), el('dd', { textContent: what }))));
 $('keys').addEventListener('click', () => { closeDrawer(); $('keyer').showModal(); });
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]') && body.dataset.view === 'idle') { e.preventDefault(); return $('search').select(); }

@@ -25,6 +25,7 @@
 <link rel="modulepreload" href="providers.js">
 <link rel="modulepreload" href="usage.js">
 <link rel="modulepreload" href="scenes.js">
+<link rel="modulepreload" href="run.js">
 <link rel="modulepreload" href="full.js">
 <link rel="modulepreload" href="chat.js">
 <link rel="modulepreload" href="cut.js">
@@ -72,6 +73,7 @@
 <aside id="side" aria-label="Courses">
   <div class="brand"><span id="logo"></span><b>Margin</b><button class="icon" id="fold" aria-label="Hide sidebar"><svg><use href="#i-panel"/></svg></button></div>
   <button class="nav" id="new"><svg><use href="#i-home"/></svg>Home</button>
+  <button class="nav" id="all"><svg><use href="#i-book"/></svg><span>Lectures</span><small></small></button>
   <div class="label"><h2>Your courses</h2><button class="icon" id="addcourse" aria-label="Add a course"><svg><use href="#i-plus"/></svg></button></div>
   <div id="courses"></div>
   <div class="foot">
@@ -102,16 +104,17 @@
       <svg id="barmark"><use href="#i-book"/></svg>
       <input id="title" autocomplete="off" maxlength="160" placeholder="What is today’s lecture about?" aria-label="Lecture topic">
       <label class="pick" id="coursebox"><span class="sr">Course</span><select id="course"></select></label>
+      <button id="field" title="Your program and the subject of this lecture"><svg><use href="#i-cap"/></svg><span></span><svg class="more"><use href="#i-next"/></svg></button>
       <div class="ctl" id="ctl"><button id="start" class="go"><i class="spin" aria-hidden="true"></i><span>Start listening</span></button><button id="pause" disabled>Pause</button><button id="stop" disabled>Stop</button></div>
     </section>
     <p id="about"><time id="when"></time><span id="desc"></span></p>
-    <button id="field" title="Your program and the subject of this lecture"><svg><use href="#i-cap"/></svg><span></span><svg class="more"><use href="#i-next"/></svg></button>
   </header>
   <div id="notes" aria-live="polite"></div>
 
   <section id="intro">
     <p id="hint"><span></span> <button id="change">Change</button></p>
-    <div id="empty"><div id="hero"></div><h2>Your lectures start here</h2><p>Press Start listening when the professor begins. Every lecture you record is kept here with its notes, answers and transcript.</p></div>
+    <div id="game"></div>
+    <div id="empty"><div id="hero"></div><h2></h2><p></p></div>
     <div id="shelf"><h2></h2><div id="list"></div></div>
   </section>
 
@@ -162,7 +165,7 @@
       <div class="key"><input id="aikey" type="password" autocomplete="off" spellcheck="false" maxlength="400"><button class="go" id="joinai"><i class="spin" aria-hidden="true"></i><span>Connect</span></button></div>
       <p id="aimsg" role="alert"></p><p id="aihelp"></p>
       <label class="switch" id="keep"><input type="checkbox" id="keepkey" role="switch" checked><i aria-hidden="true"></i><span>Remember the key in this browser</span></label></div></div>
-  <section id="spent" hidden><h3>Used</h3><div id="sums"></div><div id="tasksbox"><h3>This month, by kind of work</h3><div id="tasks"></div></div><p class="fine" id="usefine"></p><p id="manage" hidden><a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">Manage usage in ChatGPT</a></p></section>
+  <section id="spent" hidden><h3>Left</h3><div id="credit"></div><h3>Used</h3><div id="sums"></div><div id="tasksbox"><h3>This month, by kind of work</h3><div id="tasks"></div></div><p class="fine" id="usefine"></p></section>
   <div class="ctl"><button type="button" class="mini" id="clearuse">Clear the counter</button><button class="go">Done</button></div></form></dialog>
 <dialog id="keyer" aria-labelledby="keyer-h"><form method="dialog"><h2 id="keyer-h">Keyboard shortcuts</h2><dl id="keylist"></dl><div class="ctl"><button class="go">Done</button></div></form></dialog>
 <dialog id="namer"><form method="dialog"><h2 id="namer-h">Add a course</h2><input id="cname" maxlength="60" autocomplete="off" placeholder="Course name" aria-label="Course name"><div class="ctl"><button type="button" id="cancel">Cancel</button><button class="go" id="savecourse">Save</button></div></form></dialog>

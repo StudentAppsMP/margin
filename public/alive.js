@@ -96,7 +96,7 @@ export function wake({ scene, hero, view }) {
     for (const h of hung) if (Math.abs(h.x - x) < h.r && Math.abs(h.y - y) < h.r) { h.v = clamp(h.v + clamp((x - at.x) * 9, 90), 190); if (!h.lit) { h.lit = true; h.e.classList.add('lit'); setTimeout(() => { h.lit = false; h.e.classList.remove('lit'); }, 900); } }
     at.x = x; at.y = y; at.seen = now; if (air?.ink) trail.push({ x, y, t: now }); go();
   }, { passive: true });
-  addEventListener('pointerdown', (e) => { if (!running() || e.target.closest('button,input,textarea,select,a,label,dialog,.menu,#side,#bar,#list')) return; const onHero = e.target.closest('#hero'); burst(e.clientX - left, e.clientY - top, onHero ? 1.8 : 1); if (onHero) { hero.classList.remove('hop'); void hero.offsetWidth; hero.classList.add('hop'); } });
+  addEventListener('pointerdown', (e) => { if (!running() || e.target.closest('button,input,textarea,select,a,label,dialog,.menu,#side,#bar,#list,#game')) return; const onHero = e.target.closest('#hero'); burst(e.clientX - left, e.clientY - top, onHero ? 1.8 : 1); if (onHero) { hero.classList.remove('hop'); void hero.offsetWidth; hero.classList.add('hop'); } });
   document.addEventListener('visibilitychange', go); calm.addEventListener('change', go); addEventListener('resize', () => { size(); go(); });
   new ResizeObserver(() => { size(); go(); }).observe(scene);
 
