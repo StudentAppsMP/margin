@@ -112,6 +112,8 @@ npm run site          # makes site/, for any static host
 npm run dist          # makes the installer for the system you are on
 ```
 
+For GitHub Pages, run `npm run site`, then `node scripts/pages.js`, and push `site/` as the `site` branch.
+
 Pushing a tag such as `v2.0.0` builds the Windows and Mac apps on GitHub and puts them on the Releases page.
 
 ## Credits
