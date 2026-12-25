@@ -47,6 +47,8 @@ function open() {
   web.on('will-prevent-unload', (e) => { if (dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Keep listening', 'Close Margin'], defaultId: 0, cancelId: 0, title: 'Margin', message: 'Margin is still listening.', detail: 'If you close it now, the lecture is saved up to here and you can resume it later.' }) === 1) e.preventDefault(); });
   win.on('closed', () => { win = null; }); win.loadURL(HOME);
 }
+/** Comes back to the front after the browser. Windows refuses a plain focus() from behind and flashes the taskbar instead, so for a moment the window goes on top. */
+function front() { if (!win) return; if (win.isMinimized()) win.restore(); win.setAlwaysOnTop(true); win.show(); win.focus(); win.setAlwaysOnTop(false); win.flashFrame(false); }
 app.whenReady().then(async () => {
   accounts = new Accounts({ file: join(app.getPath('userData'), 'accounts'), get: (url, o) => net.fetch(url, { ...o, credentials: 'omit' }), lock: { encrypt: (t) => safeStorage.encryptStringAsync(t), decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result } });
   await accounts.open(); accounts.chatgpt = new ChatGPT({ box: accounts.box, browse: (url) => shell.openExternal(url), get: accounts.get });
@@ -55,8 +57,8 @@ app.whenReady().then(async () => {
   protocol.handle('margin', serve); permissions();
   const on = (name, f) => ipcMain.handle(`margin:${name}`, (e, ...a) => { if (!ours(e.senderFrame?.url ?? '')) throw new Error('Not allowed'); return f(...a); });
   on('status', () => accounts.status()); on('connect', (id, key, at) => accounts.connect(id, key, at)); on('choose', (id) => accounts.choose(id)); on('disconnect', (id) => accounts.disconnect(id));
-  on('signIn', async (id) => { const r = await accounts.signIn(id === 'grok' ? 'grok' : 'openai'); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return r; }); on('cancel', () => { accounts.chatgpt.cancel(); accounts.grok.cancel(); member.cancel(); });
-  on('adopt', () => member.adopt()); on('share', (facts) => member.share(facts)); on('google', async () => { const r = await member.google(); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return r; });
+  on('signIn', async (id) => { const r = await accounts.signIn(id === 'grok' ? 'grok' : 'openai'); front(); return r; }); on('cancel', () => { accounts.chatgpt.cancel(); accounts.grok.cancel(); member.cancel(); });
+  on('adopt', () => member.adopt()); on('share', (facts) => member.share(facts)); on('google', async () => { const r = await member.google(); front(); return r; });
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }] }, { role: 'windowMenu' }]) : null);
   open(); app.on('activate', () => { if (!win) open(); });
 });

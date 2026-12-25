@@ -105,10 +105,10 @@ Ask before you transcribe a lecture. Some universities and countries require per
 | `public/maths.js`, `public/maths/` | Finding and setting formulas |
 | `public/alive.js` | The moving start page of each look. It stops during a lecture |
 | `public/settle.js` | Updates a card without rebuilding it, so nothing flickers |
-| `public/quick.js` | Noticing a question, the fast answer, and the fast repair of unsure words |
+| `public/quick.js` | Noticing a question, the fast answer, and finding misheard words |
 | `public/insights.js` | The prompt, and the checks on every answer |
 
-The AI is first asked for notes after about 20 finished words, then after about 110 new ones, at most every 45 seconds. Words that were heard badly are checked by a fast model within seconds. After that every finished paragraph is read for sense by a better one. An explanation that cites a passage that doesn't exist, or a question quoting something the professor never said, is dropped. The models are named at the top of each service in `public/providers.js`.
+Margin asks each service's cheapest model, and keeps what it sends small: about 3,000 tokens for a minute of lecture. The AI is first asked for notes after about 45 finished words, then after about 200 new ones, at most every 70 seconds. It gets the new passages, a short running summary, and the few earlier lines that fit them. Misheard words of the subject are put right at once from the word lists, without any AI. Every 110 words or so the AI reads the new stretch for sense. An explanation that cites a passage that doesn't exist, or a question quoting something the professor never said, is dropped. The models are named at the top of each service in `public/providers.js`.
 
 ## Work on it
 

@@ -136,10 +136,12 @@ const WORDS = {
 };
 export const failure = (kind, name, said) => { const [m, extra] = (WORDS[kind] ?? WORDS.down)(name, said); return Object.assign(new Error(m), { code: kind, ...extra }); };
 /** What a service's own error code means here. */
-const code = (c) => ({ insufficient_quota: 'credit', credit_balance_too_low: 'credit', subscription_sharing_usage_limit_exceeded: 'limit', subscription_sharing_usage_unavailable: 'busy', subscription_sharing_user_not_eligible: 'plan', subscription_sharing_user_unavailable: 'busy', subscription_sharing_v2_user_not_eligible: 'plan', invalid_api_key: 'key', signed_out: 'login', plan_limit: 'limit', plan_refused: 'plan', odd: 'odd', offline: 'offline', model_not_found: 'model', missing_scope: 'scope', rate_limit_exceeded: 'busy', unsupported_country_region_territory: 'region' })[c];
+const code = (c) => ({ insufficient_quota: 'credit', credit_balance_too_low: 'credit', subscription_sharing_usage_limit_exceeded: 'limit', subscription_sharing_usage_unavailable: 'busy', subscription_sharing_user_not_eligible: 'plan', subscription_sharing_user_unavailable: 'busy', subscription_sharing_invalid_user: 'login', subscription_sharing_v2_user_not_eligible: 'plan', invalid_api_key: 'key', signed_out: 'login', plan_limit: 'limit', plan_refused: 'plan', odd: 'odd', offline: 'offline', model_not_found: 'model', missing_scope: 'scope', rate_limit_exceeded: 'busy', unsupported_country_region_territory: 'region' })[c];
 export function diagnose(status, body = {}) {
   const e = typeof body.error === 'string' ? { message: body.error } : body.error ?? { message: [body.message, body.detail].find((m) => typeof m === 'string') }, said = `${e.message ?? ''} ${JSON.stringify(e.details ?? '')}`, known = code(e.code) ?? code(e.type);
   if ((status === 429 || status === 413) && /PerDay|per day/i.test(said)) return 'day'; if (known) return known;
+  // A ChatGPT plan has other models than the API, and which ones depends on the plan.
+  if (/model\b.{0,80}\b(?:is )?not (?:supported|available)/i.test(said) || (e.code === 'subscription_sharing_unsupported_capability' && e.param === 'model')) return 'model';
   if (status === 402 || /(no|any|all available|purchase) credits|credit balance/i.test(said) || (/billing/i.test(said) && status !== 429)) return 'credit';
   if (/API_KEY_INVALID|api key not valid|api key expired|incorrect api key/i.test(said)) return 'key';
   if (/missing scopes|insufficient permissions/i.test(said)) return 'scope';
@@ -168,9 +170,9 @@ export function connect(link, used, get = fetch, now = Date.now) {
   const refused = async (r) => { const b = await r.json().catch(() => ({})), body = Array.isArray(b) ? b[0] : b; return Object.assign(failure(diagnose(r.status, body), name, [body?.error?.message, body?.error, body?.message, body?.detail].find((m) => typeof m === 'string') ?? ''), { status: r.status }); };
   async function models(signal) { const r = await send(p.list, { headers: own, signal }); if (!r.ok) throw await refused(r); return p.ids(await r.json()) ?? []; }
   /** The account can't use a model: take the one of its models that comes closest. */
-  async function another(model, signal) {
-    const all = await models(signal), family = /haiku|sonnet|opus|luna|terra|sol|flash-lite|flash|grok/.exec(model)?.[0], others = Object.values(M).filter((m) => m !== model);
-    return all.find((m) => m !== model && family && m.includes(family) && !/imag|tts|live|audio|preview|code/.test(m) && (family !== 'flash' || !m.includes('lite'))) ?? others.find((m) => all.includes(m)) ?? (link.plan ? all[0] : null) ?? null;
+  async function another(model, signal, tried) {
+    const all = (await models(signal)).filter((m) => !tried.has(m) && !/codex|review/.test(m)), family = /haiku|sonnet|opus|luna|terra|sol|flash-lite|flash|grok/.exec(model)?.[0], others = Object.values(M).filter((m) => m !== model);
+    return all.find((m) => m !== model && family && m.includes(family) && !/imag|tts|live|audio|preview|code/.test(m) && (family !== 'flash' || !m.includes('lite'))) ?? others.find((m) => all.includes(m)) ?? (link.plan ? all.find((m) => /luna|mini|nano/.test(m)) ?? all.find((m) => /terra/.test(m)) ?? all[0] : null) ?? null;
   }
   const use = (m) => instead[m] ?? m, ready = (m) => !(resting[m] > now());
   /** The model for this kind of work, or a lighter one while its limit is reached. */
@@ -199,7 +201,7 @@ export function connect(link, used, get = fetch, now = Date.now) {
         if (signal?.aborted || !e.code) throw e;
         if ((e.code === 'odd' || (e.code === 'cut' && p.common)) && !plainly.has(model)) { plainly.add(model); continue; }
         if (e.code === 'model' && !swapped.has(model)) {
-          swapped.add(model); const next = await another(model, signal); if (!next || swapped.has(next)) throw e;
+          swapped.add(model); const next = await another(model, signal, swapped); if (!next) throw e;
           for (const m of Object.values(M)) if (use(m) === model) instead[m] = next; continue;
         }
         if (e.code === 'busy' || e.code === 'day') {

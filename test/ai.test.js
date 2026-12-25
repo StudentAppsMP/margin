@@ -95,8 +95,8 @@ test('sign-in with ChatGPT: registered once, plan used, renewed once for many re
   s.dead = true; a.data.chatgpt.until = 0; assert.equal((await a.relay('openai', '/v1/responses', '', asks('POST', '{}'))).status, 401); assert.deepEqual(a.status().on, {});
 });
 test('a refused, incomplete or cancelled sign-in connects nothing', async () => {
-  const s = await openai(), a = desk(s); s.deny = true; assert.deepEqual(await a.signIn(), { error: 'denied' }); s.deny = false; s.scope = 'openid'; assert.deepEqual(await a.signIn(), { error: 'denied' }); assert.deepEqual(a.status(), { on: {}, active: null });
-  a.chatgpt.browse = async () => { setTimeout(() => a.chatgpt.cancel(), 30); }; assert.deepEqual(await a.signIn(), { error: 'cancelled' });
+  const s = await openai(), a = desk(s); s.deny = true; assert.equal((await a.signIn()).error, 'denied'); s.deny = false; s.scope = 'openid'; assert.equal((await a.signIn()).error, 'denied'); assert.deepEqual(a.status(), { on: {}, active: null });
+  a.chatgpt.browse = async () => { setTimeout(() => a.chatgpt.cancel(), 30); }; assert.equal((await a.signIn()).error, 'cancelled');
 });
 test('a forged identity is refused', () => {
   const o = { keys: [jwk], issuer: 'i', audience: 'a', nonce: 'n' }, good = { iss: 'i', aud: 'a', sub: 'u', nonce: 'n', exp: Date.now() / 1000 + 60 }; assert.equal(identity(sign(good), o).sub, 'u');
@@ -168,7 +168,7 @@ else { ${extra}; const text = fs.readFileSync(at('--system-prompt-file'), 'utf8'
 `); chmodSync(file, 0o755); const work = join(dir, 'work'); return { file, work, calls: () => readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), grok: new Grok({ dir: work, where: ['/bin/ls', file] }) };
 }
 test('Grok on a plan: signs in through xAI’s program, answers, and leaves nothing behind', { skip: process.platform === 'win32' }, async () => {
-  const a = desk(null), b = build(); a.grok = new Grok({ dir: b.work, where: [] }); assert.deepEqual(await a.signIn('grok'), { error: 'install' }); a.grok = b.grok; assert.deepEqual(await a.signIn('grok'), { on: { grok: { by: 'plan' } }, active: 'grok' });
+  const a = desk(null), b = build(); a.grok = new Grok({ dir: b.work, where: [] }); assert.equal((await a.signIn('grok')).error, 'install'); a.grok = b.grok; assert.deepEqual(await a.signIn('grok'), { on: { grok: { by: 'plan' } }, active: 'grok' });
   const used = [], grew = [], ai = connect({ provider: 'grok', base: 'http://m', plan: true }, (u) => used.push(u), (url, o) => a.relay('grok', new URL(url).pathname, '', new Request(url, o)));
   assert.equal(await ai.say({ ...what, messages: [{ role: 'user', content: 'Was heißt „elastisch“?' }] }, undefined, (t) => grew.push(t)), 'Be brief.|Was heißt „elastisch“?'); assert.equal(grew[0], 'Be br'); assert.deepEqual([used[0].in, used[0].cached, used[0].out, used[0].usd], [15, 5, 2, 0]);
   assert.match(await ai.say(what), /Student: Hi\n\nYou: Hello\n\nStudent: Why\?/); await new Promise((r) => setTimeout(r, 300)); assert.deepEqual(readdirSync(b.work), []);
@@ -232,4 +232,12 @@ test('everything Margin asks for goes to the cheapest model, and stays small', a
   await brain.notes({ summary: said, segments: [{ id: 's1', time: '0:01', text: 'Demand falls.', isNew: true }] }); await brain.answer({ question: 'Why?', recent: said, summary: said }); await brain.proof({ text: 'Demand falls.', before: said, after: said, about: said, known: many, likely: many });
   assert.ok(asked.every((q) => q.tier === 'quick')); const size = (q) => (q.system + q.messages.map((m) => m.content).join('')).length / 4;
   assert.ok(size(asked[0]) < 2100 && size(asked[1]) < 1100 && size(asked[2]) < 800, asked.map(size).join());
+});
+test('a ChatGPT plan without the models Margin asks for: one it has is used instead', async () => {
+  const asked = [], have = ['gpt-6-sol', 'gpt-5.6-luna', 'codex-auto-review'], get = async (url, o) => { if (url.endsWith('/models')) return json(200, { models: have.map((slug) => ({ slug, visibility: 'list' })) }); const { model } = JSON.parse(o.body); asked.push(model); return have.includes(model) ? ANSWERS.openai('Yes.') : json(400, { detail: `The '${model}' model is not supported when using Codex with a ChatGPT account.` }); };
+  const ai = connect({ provider: 'openai', base: 'http://m', plan: true }, null, get); assert.equal(await ai.test(), 'Yes.'); assert.deepEqual(asked, ['gpt-6-luna', 'gpt-5.6-luna']);
+});
+test('a registration that leads nowhere is not used again', async () => {
+  const s = await openai(), a = desk(s); a.data.chatgpt = { host: 'h', client: 'old', email: 'other@example.org' }; a.chatgpt.browse = async (url) => { s.q = Object.fromEntries(new URL(url).searchParams); a.chatgpt.cancel(); };
+  assert.equal((await a.signIn()).error, 'cancelled'); assert.equal(s.q.client_id, 'old'); a.chatgpt.browse = s.browse; assert.equal((await a.signIn()).active, 'openai'); assert.equal(s.q.client_id, 'dynamic_agent_client'); assert.ok(!('login_hint' in s.q));
 });

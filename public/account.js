@@ -74,8 +74,13 @@ export function account({ $, el, store, toast, lecture, changed }) {
   async function signIn(id) {
     const mine = (busy = new AbortController()), plan = named(id, 'plan'); mine.id = id; error = ''; draw();
     const r = await app.signIn(id).catch(() => ({ error: 'down' })); if (mine.signal.aborted) return;
-    if (r.error) { busy = null; error = { cancelled: '', denied: `${plan} didn’t give Margin permission to use your plan. Agree to it on its page, or use an API key.`, install: ['Grok’s login comes with xAI’s free program Grok Build. ', out('https://x.ai/cli', 'Install it'), ', then press Grok here again.'], timeout: 'Nothing came back from the browser. Try again.', keep: failure('keep').message }[r.error] ?? 'The sign-in didn’t work. Try again, or use an API key.'; return draw(); }
-    state = r; let note = ''; try { note = await tryOut(link(id)); } catch (e) { if (mine.signal.aborted) return use(); state = await app.disconnect(id); busy = null; error = e.message; return use(); }
+    if (r.error) { busy = null; error = { cancelled: '', denied: `${plan} didn’t give Margin permission to use your plan. Agree to it on its page, or use an API key.`, install: ['Grok’s login comes with xAI’s free program Grok Build. ', out('https://x.ai/cli', 'Install it'), ', then press Grok here again.'], timeout: 'Nothing came back from the browser within five minutes. Press the login again, and stay on the page until it says you’re logged in.', offline: `Margin can’t reach ${plan}’s login. Check your connection, and whether a firewall or VPN blocks Margin.`, browser: 'Your browser didn’t open. Set a default browser in your system’s settings, then try again.', keep: failure('keep').message }[r.error] ?? `${plan} didn’t complete the login${r.said && r.said !== 'down' ? ` (reason: ${r.said})` : ''}. Try once more; Margin starts afresh. If it fails again, use an API key.`; return draw(); }
+    state = r; let note = ''; try { note = await tryOut(link(id)); } catch (e) {
+      if (mine.signal.aborted) return use();
+      // The login itself worked. Only when the plan can't be used at all is it given up again.
+      if (e.permanent) { state = await app.disconnect(id); busy = null; error = `You’re logged in to ${plan}, but it can’t be used here. ${e.message}`; return use(); }
+      note = `You’re logged in, but the first answer didn’t come: ${e.message}`;
+    }
     busy = null; done(id, note); use();
   }
   async function choose(id) { if (app) state = await app.choose(id); else { state.active = id; store.set('ai', id); } }
@@ -123,7 +128,7 @@ export function account({ $, el, store, toast, lecture, changed }) {
   /** Two ways in: a login, or a key. Many keys show whose they are. For the others the person says it; Margin never tries a key at several services. */
   function drawForm() {
     const open = !fixed && (picking || !state.active); $('pickai').hidden = !open; if (!open) return;
-    $('bylogin').setAttribute('aria-pressed', way === 'login'); $('bykey').setAttribute('aria-pressed', way === 'key'); $('services').hidden = way !== 'login'; $('aiform').hidden = way !== 'key'; $('aimsg').replaceChildren(...[].concat(error));
+    $('bylogin').setAttribute('aria-pressed', way === 'login'); $('bykey').setAttribute('aria-pressed', way === 'key'); $('services').hidden = way !== 'login'; $('aiform').hidden = way !== 'key'; $('aimsg').replaceChildren(...[].concat(error)); if (error) $('aimsg').scrollIntoView({ block: 'nearest' });
     // Without a special agreement, no company lets a website use a person's plan. ChatGPT and Grok allow it to a program on the computer, Margin's app; Claude only on claude.ai. So here every button says where it leads.
     const get = () => (offer?.system ? el('button', { type: 'button', cls: 'go', disabled: offer.state === 'busy', textContent: offer.label, on: () => offer.start() }) : null);
     const card = (name, note, act) => el('div', { cls: 'far' }, el('div', {}, el('b', { textContent: name }), el('small', {}, ...note)), act);

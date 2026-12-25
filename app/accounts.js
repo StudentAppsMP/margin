@@ -43,7 +43,7 @@ export class Accounts {
   }
   /** `id`: the service whose plan is to be used, OpenAI or Grok. */
   async signIn(id = 'openai') {
-    try { await (id === 'grok' ? this.grok : this.chatgpt).signIn(); } catch (e) { return { error: ['denied', 'cancelled', 'timeout', 'install'].includes(e.code) ? e.code : 'down' }; }
+    try { await (id === 'grok' ? this.grok : this.chatgpt).signIn(); } catch (e) { return { error: ['denied', 'cancelled', 'timeout', 'install', 'offline', 'browser'].includes(e.code) ? e.code : 'down', said: String(e.code ?? e.message ?? '').slice(0, 120) }; }
     if (id === 'grok') this.data.grok = true; delete this.data.keys[id]; return this.settle(id);
   }
   /** A key from the person's Margin account, where it was tried out before. It goes only to its own service. */
