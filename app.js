@@ -1,3 +1,4 @@
+import { terms } from './agree.js';
 import { cut } from './cut.js';
 import { Lecture, LINGER, Pacer, clock, countWords, courseMarkdown, courseMemory, nameOf } from './lecture.js';
 import { Typer } from './typer.js';
@@ -829,7 +830,7 @@ document.addEventListener('keydown', (e) => {
   const hit = !e.repeat && KEYS.find(([k]) => k.toLowerCase() === e.key.toLowerCase()); if (hit) { e.preventDefault(); hit[2](); }
 });
 $('looker').addEventListener('keydown', (e) => { if (!tiles.includes(e.target)) return; const cols = getComputedStyle(e.target.parentNode).gridTemplateColumns.split(' ').length, step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key]; if (!step) return; const n = tiles[tiles.indexOf(e.target) + step]; if (n) { e.preventDefault(); n.focus(); n.click(); } });
-for (const d of document.querySelectorAll('dialog:not(#gate)')) d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+for (const d of document.querySelectorAll('dialog:not(#agree)')) d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
 const drawMaths = () => loadMaths().then(() => { if (mathsReady()) { redraw(); renderInsight(); renderAnswer(); renderChat(); } }); (window.requestIdleCallback ?? setTimeout)(drawMaths);
 for (const id of ['course', 'enginepick', 'lang']) dress($(id));
 $('lang').append(...LANGS.map(([value, textContent]) => el('option', { value, textContent }))); $('lang').value = store.get('language', 'en'); $('lang').addEventListener('change', () => { store.set('language', $('lang').value); chooseEngine(); tune(); });
@@ -840,6 +841,7 @@ const typed = store.get('draft'); if (typed && Date.now() - typed.at < 300000) l
 const id = store.get('open'), back = id && lectures().find((l) => l.id === id);
 if (back) { lecture = make(structuredClone(back)); phase = 'paused'; $('title').value = lecture.title; body.classList.add('folded'); }
 you = account({ $, el, icon, store, toast, lecture: () => lecture, changed: newBrain });
+const rules = terms({ $, store }); $('readterms').addEventListener('click', () => { $('setter').close(); rules.read(); });
 drawLook(); renderAll(); detect();
 // On claude.ai a page can't reach Margin's server, so there are no Margin accounts there.
 if (!onClaude) {

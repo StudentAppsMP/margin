@@ -38,6 +38,7 @@
 <link rel="modulepreload" href="maths.js">
 <link rel="modulepreload" href="study.js">
 <link rel="modulepreload" href="terms.js">
+<link rel="modulepreload" href="agree.js">
 <link rel="modulepreload" href="alive.js">
 <script src="look.js"></script>
 </head>
@@ -162,7 +163,7 @@
   <label class="set"><span><b>Lecture language</b></span><select id="lang"></select></label>
   <fieldset id="sizes"><legend>Text size</legend></fieldset>
   <p id="privacy"></p><p class="fine">English captions on this device: Kroko ASR by Banafo, CC-BY-SA.</p>
-  <div class="ctl"><button class="go">Done</button></div></form></dialog>
+  <div class="ctl"><button type="button" class="mini" id="readterms">Terms of service</button><button class="go">Done</button></div></form></dialog>
 <dialog id="account" aria-labelledby="account-h"><form method="dialog"><h2 id="account-h">Your AI</h2>
   <div id="joined" role="status" hidden><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><path d="m20 33 8.500 8.500L45 24"/></svg><div><small></small><b>Successfully connected</b><p></p></div></div>
   <div id="who"></div>
@@ -192,6 +193,11 @@
     <div class="pair"><button type="button" class="mini" id="mout">Sign out</button><button type="button" class="mini" id="mdelete">Delete account</button></div></div>
   <p id="mmsg" role="alert"></p>
   <div class="ctl"><button class="go" id="mclose">Done</button></div></form></dialog>
+<dialog id="agree" aria-labelledby="agree-h"><form method="dialog"><h2 id="agree-h">Terms of service</h2>
+  <ul id="agreelead"><li>Get permission before you record or transcribe a lecture.</li><li>AI notes and answers can be wrong. Check what matters.</li><li>You use Margin at your own risk, and pay for your own AI.</li></ul>
+  <div id="terms" tabindex="0" role="region" aria-label="Full terms">Loading</div><button type="button" class="mini" id="agreeretry" hidden>Try again</button>
+  <label class="switch" id="agreebox"><input type="checkbox" id="agreed" role="switch"><i aria-hidden="true"></i><span>I’m at least 16 and agree to the terms</span></label>
+  <div class="ctl"><button class="go" id="agreego" disabled>Agree and continue</button></div></form></dialog>
 <dialog id="keyer" aria-labelledby="keyer-h"><form method="dialog"><h2 id="keyer-h">Keyboard shortcuts</h2><dl id="keylist"></dl><div class="ctl"><button class="go">Done</button></div></form></dialog>
 <dialog id="namer"><form method="dialog"><h2 id="namer-h">Add a course</h2><input id="cname" maxlength="60" autocomplete="off" placeholder="Course name" aria-label="Course name"><div class="ctl"><button type="button" id="cancel">Cancel</button><button class="go" id="savecourse">Save</button></div></form></dialog>
 <div id="toast" role="status"></div>
