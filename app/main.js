@@ -56,9 +56,9 @@ app.whenReady().then(async () => {
   member = new Member({ box: accounts.member, accounts, browse: (url) => shell.openExternal(url), get: accounts.get });
   protocol.handle('margin', serve); permissions();
   const on = (name, f) => ipcMain.handle(`margin:${name}`, (e, ...a) => { if (!ours(e.senderFrame?.url ?? '')) throw new Error('Not allowed'); return f(...a); });
-  on('status', () => accounts.status()); on('connect', (id, key, at) => accounts.connect(id, key, at)); on('choose', (id) => accounts.choose(id)); on('disconnect', (id) => accounts.disconnect(id));
+  on('status', () => accounts.status()); on('connect', (id, key, at) => accounts.connect(id, key, at)); on('choose', (id) => accounts.choose(id)); on('signOut', (id) => accounts.signOut(id)); on('remove', (ref) => accounts.remove(ref)); on('order', (refs) => accounts.order(refs));
   on('signIn', async (id) => { const r = await accounts.signIn(id === 'grok' ? 'grok' : 'openai'); front(); return r; }); on('cancel', () => { accounts.chatgpt.cancel(); accounts.grok.cancel(); member.cancel(); });
-  on('adopt', () => member.adopt()); on('share', (facts) => member.share(facts)); on('google', async () => { const r = await member.google(); front(); return r; });
+  on('adopt', (join) => member.adopt(join)); on('share', (facts) => member.share(facts)); on('google', async () => { const r = await member.google(); front(); return r; });
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }] }, { role: 'windowMenu' }]) : null);
   open(); app.on('activate', () => { if (!win) open(); });
 });

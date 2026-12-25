@@ -94,7 +94,7 @@ const mine = {
     return (await as(me.id, 'select margin.sync($1, $2) as r', since, JSON.stringify(items)))[0].r;
   },
   'GET /ai': async (me) => { const [p] = await sql(['select ai, ai_at from margin.person where id = $1', me.id]); return { at: Number(p.ai_at ?? 0), ai: p.ai ? JSON.parse(unseal(me.id, p.ai)) : null }; },
-  'PUT /ai': async (me, { ai }) => { const text = JSON.stringify(ai); if (ai !== null && (typeof ai !== 'object' || text.length > 4000)) no(400, 'ai'); const at = Date.now(); await sql(['update margin.person set ai = $2, ai_at = $3 where id = $1', me.id, ai && seal(me.id, text), at]); return { at }; },
+  'PUT /ai': async (me, { ai }) => { const text = JSON.stringify(ai); if (ai !== null && (typeof ai !== 'object' || text.length > 100000)) no(400, 'ai'); const at = Date.now(); await sql(['update margin.person set ai = $2, ai_at = $3 where id = $1', me.id, ai && seal(me.id, text), at]); return { at }; },
   'POST /out': async (me) => { await sql(['delete from margin.session where hash = $1', me.hash]); return {}; },
   'DELETE /me': async (me) => { await sql(['delete from neon_auth."user" where lower(email) = $1', me.email], ['delete from margin.person where id = $1', me.id]); return {}; },
 };

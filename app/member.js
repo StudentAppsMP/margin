@@ -1,4 +1,4 @@
-// The Margin account in the app: keeps the sign-in, adds it to the page's requests, and moves the AI key between the account and this computer without the page ever seeing it.
+// The Margin account in the app: keeps the sign-in, adds it to the page's requests, and moves the AI keys between the account and this computer without the page ever seeing it.
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 
@@ -26,13 +26,14 @@ export class Member {
       return answer(status, d);
     } catch (e) { return answer(502, { error: { code: e.code ?? 'down' } }); }
   }
-  /** The account's AI becomes this computer's. Gives the page what it needs to know, without the key. */
-  async adopt() {
-    try { const { status, d } = await this.ask('GET /ai'); if (status !== 200) return { error: 'down' }; if (!d.ai) return null; const { key, ...facts } = d.ai; const state = await this.accounts.keep(facts.id, key, facts.site); return state.error ? state : { ...facts, state }; } catch { return { error: 'offline' }; }
+  /** The account's keys become this computer's. Gives the page what it needs to know, without the keys. `join`: keys that are only here stay. */
+  async adopt(join) {
+    try { const { status, d } = await this.ask('GET /ai'); if (status !== 200) return { error: 'down' }; return await this.accounts.take(d.ai ? d.ai.keys ?? [d.ai] : [], join); } catch { return { error: 'offline' }; }
   }
-  async share({ id, site, name, models, own }) {
-    const key = this.accounts.data.keys[id]; if (!key) throw oops('key');
-    const { status, d } = await this.ask('PUT /ai', JSON.stringify({ ai: { id, key, site: this.accounts.siteOf(id) ?? site, name, models, own } })); if (status !== 200) throw oops('down'); return d;
+  /** `facts`: what the page knows of each key. The account gets them together with the keys, in their order. */
+  async share(facts) {
+    const keys = this.accounts.data.list.map(({ ref, id, key, site }) => { const { name, models, own } = facts.find((f) => f.ref === ref) ?? {}; return { id, key, site, name, models, own }; });
+    const { status, d } = await this.ask('PUT /ai', JSON.stringify({ ai: keys.length ? { keys } : null })); if (status !== 200) throw oops('down'); return d;
   }
 
   /** Google opens in the person's browser and sends them back to an address that only exists on this computer. */

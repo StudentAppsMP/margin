@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { NO_KEY, PROVIDERS, address, connect, cost, diagnose, suit } from '../public/providers.js';
+import { NO_KEY, PROVIDERS, address, connect, cost, diagnose, failure, inOrder, suit } from '../public/providers.js';
 import { Usage, dayOf, money, tokens } from '../public/usage.js';
 import { AppDownload, fetchApp, kindOf, systemOf } from '../public/download.js';
 import { brainOf } from '../public/brain.js';
@@ -86,16 +86,16 @@ const asks = (method, body) => new Request('http://x/', { method, body, headers:
 
 test('sign-in with ChatGPT: registered once, plan used, renewed once for many requests, and ended', async () => {
   const s = await openai(); s.wrong = true; const sent = []; const a = desk(s, async (url, o) => { sent.push([url, o.headers]); return ANSWERS.openai('Yes.'); });
-  const st = await a.signIn(); assert.deepEqual(st, { on: { openai: { by: 'plan', who: 'student@example.org' } }, active: 'openai' }); assert.doesNotMatch(JSON.stringify(st), /at1|rt1/);
+  const st = await a.signIn(); assert.deepEqual(st, { plans: { openai: { who: 'student@example.org' } }, keys: [], use: 'openai' }); assert.doesNotMatch(JSON.stringify(st), /at1|rt1/);
   assert.equal(s.q.client_id, 'dynamic_agent_client'); assert.equal(s.q.agent_name_hint, 'Margin'); assert.match(s.q.ext_agent_host_id, /^urn:uuid:[0-9a-f-]{36}$/); assert.match(s.q.redirect_uri, /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/);
   const r = await a.relay('openai', '/v1/responses', '', asks('POST', '{}')); assert.match(await r.text(), /response\.completed/); assert.equal(sent[0][1].Authorization, 'Bearer at1');
   a.data.chatgpt.until = 0; assert.deepEqual(await Promise.all([a.chatgpt.token(), a.chatgpt.token(), a.chatgpt.token()]), ['at2', 'at2', 'at2']); assert.equal(s.n, 2); assert.equal(s.seen.at(-1).refresh_token, 'rt1');
-  const host = s.q.ext_agent_host_id; assert.deepEqual(await a.disconnect('openai'), { on: {}, active: null, kept: false }); assert.equal(s.revoked, 1); assert.doesNotMatch(plain.decrypt(readFileSync(a.file)), /at2|rt2/);
+  const host = s.q.ext_agent_host_id; assert.deepEqual(await a.signOut('openai'), { plans: {}, keys: [], use: null, kept: false }); assert.equal(s.revoked, 1); assert.doesNotMatch(plain.decrypt(readFileSync(a.file)), /at2|rt2/);
   await a.signIn(); assert.equal(s.q.client_id, 'app1'); assert.ok(!('agent_name_hint' in s.q)); assert.equal(s.q.ext_agent_host_id, host);
-  s.dead = true; a.data.chatgpt.until = 0; assert.equal((await a.relay('openai', '/v1/responses', '', asks('POST', '{}'))).status, 401); assert.deepEqual(a.status().on, {});
+  s.dead = true; a.data.chatgpt.until = 0; assert.equal((await a.relay('openai', '/v1/responses', '', asks('POST', '{}'))).status, 401); assert.deepEqual(a.status().plans, {});
 });
 test('a refused, incomplete or cancelled sign-in connects nothing', async () => {
-  const s = await openai(), a = desk(s); s.deny = true; assert.equal((await a.signIn()).error, 'denied'); s.deny = false; s.scope = 'openid'; assert.equal((await a.signIn()).error, 'denied'); assert.deepEqual(a.status(), { on: {}, active: null });
+  const s = await openai(), a = desk(s); s.deny = true; assert.equal((await a.signIn()).error, 'denied'); s.deny = false; s.scope = 'openid'; assert.equal((await a.signIn()).error, 'denied'); assert.deepEqual(a.status(), { plans: {}, keys: [], use: null });
   a.chatgpt.browse = async () => { setTimeout(() => a.chatgpt.cancel(), 30); }; assert.equal((await a.signIn()).error, 'cancelled');
 });
 test('a forged identity is refused', () => {
@@ -104,12 +104,12 @@ test('a forged identity is refused', () => {
 });
 test('the app checks a key, keeps it encrypted, and lets the page reach nothing else', async () => {
   const sent = []; const a = desk(null, async (url, o) => { sent.push([url, o]); return url.includes('/models?') ? json(o.headers['x-api-key'] === KEY.claude ? 200 : 401, { data: [] }) : ANSWERS.claude('Yes.'); });
-  assert.deepEqual(await a.connect('claude', 'nonsense'), { error: 'key' }); assert.deepEqual(await a.connect('claude', `${KEY.claude}x`), { error: 'key' }); assert.deepEqual(await a.connect('claude', KEY.claude), { on: { claude: { by: 'key' } }, active: 'claude' });
-  assert.ok(!readFileSync(a.file, 'utf8').includes(KEY.claude)); assert.equal((await new Accounts({ file: a.file, lock: plain }).open()).data.keys.claude, KEY.claude);
-  const b = desk(null, a.get); b.lock = { encrypt: async () => { throw new Error('no'); } }; assert.deepEqual(await b.connect('claude', KEY.claude), { error: 'keep' }); assert.deepEqual(b.status().on, {});
-  sent.length = 0; assert.equal((await a.relay('claude', '/v1/messages', '', asks('POST', '{}'))).status, 200); assert.equal(sent[0][1].headers['anthropic-beta'], 'b1'); assert.ok(!('anthropic-dangerous-direct-browser-access' in sent[0][1].headers));
-  for (const [id, path, m] of [['claude', '/v1/files', 'POST'], ['claude', '/v1/messages', 'DELETE'], ['claude', '/v1/messages/../files', 'POST'], ['other', '/v1/messages', 'POST'], ['gemini', '/v1beta/files', 'GET']]) assert.equal((await a.relay(id, path, '', asks(m))).status, 404);
-  assert.equal(sent.length, 1); assert.equal((await a.relay('gemini', '/v1beta/models', '', asks('GET'))).status, 401);
+  assert.deepEqual(await a.connect('claude', 'nonsense'), { error: 'key' }); assert.deepEqual(await a.connect('claude', `${KEY.claude}x`), { error: 'key' }); const { ref, state } = await a.connect('claude', KEY.claude); assert.deepEqual(state.keys, [{ ref, id: 'claude', site: undefined, end: 'aaaa' }]); assert.deepEqual(await a.connect('claude', KEY.claude), { error: 'twice' });
+  assert.ok(!readFileSync(a.file, 'utf8').includes(KEY.claude)); assert.equal((await new Accounts({ file: a.file, lock: plain }).open()).data.list[0].key, KEY.claude);
+  const b = desk(null, a.get); b.lock = { encrypt: async () => { throw new Error('no'); } }; assert.deepEqual(await b.connect('claude', KEY.claude), { error: 'keep' }); assert.deepEqual(b.status().keys, []);
+  sent.length = 0; assert.equal((await a.relay(ref, '/v1/messages', '', asks('POST', '{}'))).status, 200); assert.equal(sent[0][1].headers['anthropic-beta'], 'b1'); assert.ok(!('anthropic-dangerous-direct-browser-access' in sent[0][1].headers));
+  for (const [id, path, m] of [[ref, '/v1/files', 'POST'], [ref, '/v1/messages', 'DELETE'], [ref, '/v1/messages/../files', 'POST'], ['other', '/v1/messages', 'POST'], ['claude', '/v1/messages', 'POST']]) assert.equal((await a.relay(id, path, '', asks(m))).status, 404);
+  assert.equal(sent.length, 1); assert.equal((await a.relay('openai', '/v1/models', '', asks('GET'))).status, 401);
 });
 
 /* ---------- the website ---------- */
@@ -168,12 +168,12 @@ else { ${extra}; const text = fs.readFileSync(at('--system-prompt-file'), 'utf8'
 `); chmodSync(file, 0o755); const work = join(dir, 'work'); return { file, work, calls: () => readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), grok: new Grok({ dir: work, where: ['/bin/ls', file] }) };
 }
 test('Grok on a plan: signs in through xAI’s program, answers, and leaves nothing behind', { skip: process.platform === 'win32' }, async () => {
-  const a = desk(null), b = build(); a.grok = new Grok({ dir: b.work, where: [] }); assert.equal((await a.signIn('grok')).error, 'install'); a.grok = b.grok; assert.deepEqual(await a.signIn('grok'), { on: { grok: { by: 'plan' } }, active: 'grok' });
+  const a = desk(null), b = build(); a.grok = new Grok({ dir: b.work, where: [] }); assert.equal((await a.signIn('grok')).error, 'install'); a.grok = b.grok; assert.deepEqual(await a.signIn('grok'), { plans: { grok: {} }, keys: [], use: 'grok' });
   const used = [], grew = [], ai = connect({ provider: 'grok', base: 'http://m', plan: true }, (u) => used.push(u), (url, o) => a.relay('grok', new URL(url).pathname, '', new Request(url, o)));
   assert.equal(await ai.say({ ...what, messages: [{ role: 'user', content: 'Was heißt „elastisch“?' }] }, undefined, (t) => grew.push(t)), 'Be brief.|Was heißt „elastisch“?'); assert.equal(grew[0], 'Be br'); assert.deepEqual([used[0].in, used[0].cached, used[0].out, used[0].usd], [15, 5, 2, 0]);
   assert.match(await ai.say(what), /Student: Hi\n\nYou: Hello\n\nStudent: Why\?/); await new Promise((r) => setTimeout(r, 300)); assert.deepEqual(readdirSync(b.work), []);
   const asked = b.calls().filter((c) => c[0] === '--prompt-file'); for (const c of asked) { assert.ok(!c.includes('--yolo') && c.includes('dontAsk') && c.includes('Bash')); assert.ok(b.calls().some((d) => d[0] === 'sessions' && d[2] === c[c.indexOf('--session-id') + 1])); }
-  assert.deepEqual((await a.disconnect('grok')).on, {}); assert.equal((await a.relay('grok', '/v1/responses', '', asks('POST', '{}'))).status, 401);
+  assert.deepEqual((await a.signOut('grok')).plans, {}); assert.equal((await a.relay('grok', '/v1/responses', '', asks('POST', '{}'))).status, 401);
 });
 test('Grok on a plan: a limit, a lost login and a refusal are told apart', { skip: process.platform === 'win32' }, async () => {
   for (const [said, code] of [['You hit your weekly usage limit', 'limit'], ['Not signed in. To authenticate', 'login'], ['HTTP 403 Forbidden', 'plan'], ['unknown effort', 'odd']]) {
@@ -218,8 +218,8 @@ test('an address is made whole, and must be encrypted unless it is this computer
 });
 test('the app sends the key of an own service to the address it was given for, and nowhere else', async () => {
   const sent = [], a = desk(null, async (url, o) => { sent.push([url, o.headers.Authorization]); return json(200, { data: [] }); });
-  assert.deepEqual(await a.connect('custom', 'mine', 'http://ai.example.org/v1'), { error: 'key' }); assert.equal((await a.connect('custom', 'mine', 'https://ai.example.org')).active, 'custom'); assert.equal((await a.relay('custom', '/chat/completions', '', asks('POST', '{}'))).status, 200);
-  assert.equal((await a.relay('custom', '/files', '', asks('GET'))).status, 404); assert.deepEqual(sent, [['https://ai.example.org/v1/models', 'Bearer mine'], ['https://ai.example.org/v1/chat/completions', 'Bearer mine']]);
+  assert.deepEqual(await a.connect('custom', 'mine', 'http://ai.example.org/v1'), { error: 'key' }); const { ref } = await a.connect('custom', 'mine', 'https://ai.example.org'); assert.equal((await a.relay(ref, '/chat/completions', '', asks('POST', '{}'))).status, 200);
+  assert.equal((await a.relay(ref, '/files', '', asks('GET'))).status, 404); assert.deepEqual(sent, [['https://ai.example.org/v1/models', 'Bearer mine'], ['https://ai.example.org/v1/chat/completions', 'Bearer mine']]);
   await a.connect('groq', 'gsk', 'https://elsewhere.org'); assert.equal(sent.at(-1)[0], 'https://api.groq.com/openai/v1/models');
 });
 test('a free Groq key: requests stay small, the other model takes over, and the daily limit is told apart', async () => {
@@ -239,5 +239,31 @@ test('a ChatGPT plan without the models Margin asks for: one it has is used inst
 });
 test('a registration that leads nowhere is not used again', async () => {
   const s = await openai(), a = desk(s); a.data.chatgpt = { host: 'h', client: 'old', email: 'other@example.org' }; a.chatgpt.browse = async (url) => { s.q = Object.fromEntries(new URL(url).searchParams); a.chatgpt.cancel(); };
-  assert.equal((await a.signIn()).error, 'cancelled'); assert.equal(s.q.client_id, 'old'); a.chatgpt.browse = s.browse; assert.equal((await a.signIn()).active, 'openai'); assert.equal(s.q.client_id, 'dynamic_agent_client'); assert.ok(!('login_hint' in s.q));
+  assert.equal((await a.signIn()).error, 'cancelled'); assert.equal(s.q.client_id, 'old'); a.chatgpt.browse = s.browse; assert.equal((await a.signIn()).use, 'openai'); assert.equal(s.q.client_id, 'dynamic_agent_client'); assert.ok(!('login_hint' in s.q));
+});
+
+/* ---------- several keys, in their order ---------- */
+/** Keys k1, k2, … that answer with their number, or fail with the code in `bad`. */
+function row(n, bad, services = []) { const asked = [], t = { now: 1e6 }, moves = [], rest = new Map(); const list = Array.from({ length: n }, (_, i) => { const ref = `k${i + 1}`; return { ref, service: services[i] ?? 'gemini', ai: { name: ref, async say() { asked.push(ref); if (bad[ref]) throw failure(bad[ref], 'Gemini'); return ref; } } }; }); return { list, asked, t, moves, rest, ai: inOrder(list, rest, (...m) => moves.push(m), () => t.now) }; }
+test('ten keys: the next number takes over when one is used up, and key 1 is used again once it can', async () => {
+  const bad = {}, { ai, asked, t, moves } = row(10, bad); assert.equal(await ai.say({}), 'k1'); bad.k1 = 'day'; assert.equal(await ai.say({}), 'k2'); assert.deepEqual(moves, [['k1', 'k2']]); assert.equal(ai.turn, 'k2');
+  bad.k2 = 'credit'; bad.k3 = 'key'; assert.equal(await ai.say({}), 'k4'); asked.length = 0; assert.equal(await ai.say({}), 'k4'); assert.deepEqual(asked, ['k4']);
+  delete bad.k1; t.now += 3600001; assert.equal(await ai.say({}), 'k1');
+});
+test('all keys used up: it says so, and when the first of them is back', async () => {
+  const { ai, t } = row(3, { k1: 'day', k2: 'busy', k3: 'key' }); await assert.rejects(ai.say({}), (e) => e.code === 'busy' && e.wait === 90000 && /used up/.test(e.message)); t.now += 80000; await assert.rejects(ai.say({}), (e) => e.wait === 10000);
+  await assert.rejects(row(2, { k1: 'key', k2: 'key' }).ai.say({}), (e) => e.permanent === true);
+});
+test('a key isn’t given up for what isn’t its fault', async () => {
+  const gone = row(3, { k1: 'offline', k2: 'offline', k3: 'offline' }); await assert.rejects(gone.ai.say({}), { code: 'offline' }); assert.deepEqual(gone.asked, ['k1']); assert.equal(gone.rest.size, 0);
+  const down = row(3, { k1: 'down', k2: 'down' }, ['gemini', 'gemini', 'groq']); assert.equal(await down.ai.say({}), 'k3'); assert.deepEqual(down.asked, ['k1', 'k3']); assert.equal(down.ai.turn, 'k1');
+  const no = row(2, { k1: 'declined' }); await assert.rejects(no.ai.say({}), { code: 'declined' }); assert.deepEqual(no.asked, ['k1']);
+  const stop = new AbortController(), cut = row(2, {}); cut.list[0].ai.say = async () => { stop.abort(); throw failure('down', 'x'); }; await assert.rejects(cut.ai.say({}, stop.signal)); assert.deepEqual(cut.asked, []);
+});
+test('the app keeps the keys in their order, and takes over what version 2.2 kept', async () => {
+  const a = desk(null, async () => json(200, {})); const refs = []; for (const x of ['1', '2', '3']) refs.push((await a.connect('gemini', `${KEY.gemini}${x}`)).ref); await a.choose('keys');
+  await a.order([refs[2], refs[0]]); await a.remove(refs[0]); const b = await new Accounts({ file: a.file, lock: plain }).open(); assert.deepEqual(b.status().keys.map((k) => k.end), ['ccc3', 'ccc2']); assert.equal(b.status().use, 'keys');
+  await b.remove(refs[1]); assert.equal((await b.remove(refs[2])).use, null);
+  writeFileSync(a.file, plain.encrypt(JSON.stringify({ keys: { claude: KEY.claude, custom: 'mine' }, active: 'custom', site: 'https://ai.example.org/v1' }))); const c = await new Accounts({ file: a.file, lock: plain }).open(), was = c.status(); assert.deepEqual(was.keys.map((k) => [k.id, k.site]), [['custom', 'https://ai.example.org/v1'], ['claude', undefined]]); assert.equal(was.use, 'keys');
+  assert.deepEqual((await new Accounts({ file: a.file, lock: plain }).open()).status(), was);
 });

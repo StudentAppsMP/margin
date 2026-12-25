@@ -839,7 +839,7 @@ addEventListener('pagehide', save); addEventListener('beforeunload', (e) => { if
 const typed = store.get('draft'); if (typed && Date.now() - typed.at < 300000) lecture.title = $('title').value = typed.title;
 const id = store.get('open'), back = id && lectures().find((l) => l.id === id);
 if (back) { lecture = make(structuredClone(back)); phase = 'paused'; $('title').value = lecture.title; body.classList.add('folded'); }
-you = account({ $, el, store, toast, lecture: () => lecture, changed: newBrain });
+you = account({ $, el, icon, store, toast, lecture: () => lecture, changed: newBrain });
 drawLook(); renderAll(); detect();
 // On claude.ai a page can't reach Margin's server, so there are no Margin accounts there.
 if (!onClaude) {
