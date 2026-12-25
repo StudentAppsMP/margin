@@ -22,9 +22,11 @@ The transcript works without any account. AI notes, answers and corrections need
 
 These are the ways each company allows. OpenAI lets [open-source apps on your computer](https://developers.openai.com/siwc/token-sharing-open-source) use your ChatGPT plan, but websites only with its approval. Anthropic doesn't let other apps use a Claude plan, so a Claude plan only works on Margin's page on claude.ai. xAI's login comes with its free program [Grok Build](https://docs.grok.com/build/overview), which has a mode for other apps: install it once, and Margin asks it questions with everything but writing text switched off. An API key is billed separately from any plan. Google also has free Gemini keys, with a daily limit: when the better model's share is used up, or it is slow to start, Margin goes on with the light one.
 
+**API keys** takes any number of keys, from one service or several, and numbers them. Margin asks with key 1. When that one is used up, busy or no longer valid, the next one carries on at once, and key 1 is used again as soon as it works. The arrows change the order, and several keys can be pasted at once. Google [counts its limits per project](https://ai.google.dev/gemini-api/docs/rate-limits), not per key, so several Gemini keys from one project run out together, and its [terms](https://developers.google.com/terms) forbid getting around the limits.
+
 Before it says **Successfully connected**, Margin asks the service a real question, so an account that is valid but not allowed to answer shows up at once, with the reason.
 
-On the website the key is kept in your browser and sent only to the service it belongs to. In the app the operating system encrypts it, and the page inside the app never sees it. There is no Margin server.
+On the website the keys are kept in your browser and each is sent only to the service it belongs to. In the app the operating system encrypts them, and the page inside the app never sees more than the last four characters. Only if you sign in to a Margin account are they stored there too, encrypted.
 
 The same place counts what has been used: this lecture, today, this month and in all, in tokens, by kind of work.
 
@@ -32,7 +34,7 @@ The same place counts what has been used: this lecture, today, this month and in
 
 **Sign in** asks for your email address and sends a code to it. The first time, this makes the account. Lectures then follow you to every device, and what you do offline is saved later.
 
-One AI can stay connected with the account. That works with an API key, which is stored encrypted. A login with ChatGPT or Grok belongs to its computer and stays there, and a Claude plan can't be connected to other programs. Untick **Keep it connected in my Margin account** to keep a key on one device.
+Your API keys can stay connected with the account, in their order; they are stored encrypted. A login with ChatGPT or Grok belongs to its computer and stays there, and a Claude plan can't be connected to other programs. Switch off **Keep my keys in my Margin account** to keep them in one browser tab.
 
 ## Asking Margin
 
