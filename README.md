@@ -2,4 +2,4 @@
 
 The Windows and Mac apps, cut into parts because GitHub takes no file over 100 MB. The website's download button puts them together again.
 
-By hand, on a Mac or Linux: `cat 2.2.0/Margin-Setup.exe.* > Margin-Setup.exe`. `files.json` has the checksums.
+By hand, on a Mac or Linux: `cat 2.2.1/Margin-Setup.exe.* > Margin-Setup.exe`. `files.json` has the checksums.
