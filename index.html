@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://api.grok.com https://raw.githubusercontent.com https://huggingface.co https://*.hf.co; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Margin lecture companion</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -164,10 +164,13 @@
   <div id="pickai" hidden><div id="ways" role="group" aria-label="How to connect"><button type="button" id="bylogin">Log in</button><button type="button" id="bykey">API key</button></div>
     <p id="needsapp" hidden>This website can’t log in to these accounts. Margin’s app can, for <b>ChatGPT</b> and <b>Grok</b>. To connect right here, use an <b>API key</b>.</p>
     <div id="services"></div>
-    <div id="aiform" hidden><div class="key"><input id="aikey" type="password" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Paste your key" aria-label="API key from OpenAI, Claude, Grok or Gemini"><button class="go" id="joinai"><i class="spin" aria-hidden="true"></i><span>Connect</span></button></div>
+    <div id="aiform" hidden><div class="key"><input id="aikey" type="password" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Paste your key" aria-label="API key"><button class="go" id="joinai"><i class="spin" aria-hidden="true"></i><span>Connect</span></button></div>
+      <label class="set" id="fromrow"><span><b>Service</b></span><select id="aifrom"></select></label>
+      <div id="own" hidden><input id="aisite" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Address, such as https://api.example.com/v1" aria-label="Address of the service"><input id="aimodel" type="text" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Model (optional)" aria-label="Model"></div>
       <p id="aihelp"></p>
       <label class="switch" id="keep"><input type="checkbox" id="keepkey" role="switch" checked><i aria-hidden="true"></i><span>Remember the key in this browser</span></label></div>
     <p id="aimsg" role="alert"></p><div id="others"></div></div>
+  <label class="set" id="modelrow" hidden><span><b>Model</b></span><select id="modelpick"></select></label>
   <section id="spent" hidden><h3>Used</h3><div id="sums"></div><div id="tasksbox"><h3>This month, by kind of work</h3><div id="tasks"></div></div><p class="fine" id="usefine"></p></section>
   <div class="ctl"><button type="button" class="mini" id="clearuse">Clear the counter</button><button class="go">Done</button></div></form></dialog>
 <dialog id="keyer" aria-labelledby="keyer-h"><form method="dialog"><h2 id="keyer-h">Keyboard shortcuts</h2><dl id="keylist"></dl><div class="ctl"><button class="go">Done</button></div></form></dialog>
