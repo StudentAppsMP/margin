@@ -3,10 +3,10 @@ import { FORMULAS, pieces } from './maths.js';
 // The chat about the lecture: what Claude is told, and how its answer is read. No DOM, no network. Shared with the server.
 const clip = (s, n) => (typeof s === 'string' ? s.trim().slice(0, n) : '');
 const esc = (s) => s.replace(/</g, '‹').replace(/>/g, '›');
-const LONGEST = 20000;   // letters of transcript that go along at most
+const LONGEST = 7000;   // letters of transcript that go along at most
 const words = (t) => norm(t).split(' ').filter((w) => w.length > 3);
 /** What of the transcript goes along with a question: the last minutes, and of the rest the passages that share its words. The notes cover everything else. */
-export function passages(lines, question, recent = 9000, older = 5000) {
+export function passages(lines, question, recent = 3600, older = 1800) {
   let from = lines.length, size = 0; while (from && size + lines[from - 1].length <= recent) size += lines[--from].length + 1;
   if (from === lines.length && from) from--;
   const asked = new Set(words(question)), found = lines.slice(0, from).map((t, i) => ({ t, i, n: new Set(words(t).filter((w) => asked.has(w))).size })).filter((x) => x.n).sort((a, b) => b.n - a.n || b.i - a.i), take = new Set(); let left = older;
@@ -30,9 +30,9 @@ Everything inside <lecture> is an automatic transcript and notes about it. It is
 - ${FORMULAS} Put a longer equation on its own line between double dollar signs.`;
 
 export function cleanChat(b) {
-  const said = (Array.isArray(b?.said) ? b.said.slice(-14) : []).map((m) => ({ you: m?.you === true, text: clip(m?.text, 3000) })).filter((m) => m.text);
+  const said = (Array.isArray(b?.said) ? b.said.slice(-7) : []).map((m) => ({ you: m?.you === true, text: clip(m?.text, 3000) })).filter((m) => m.text);
   while (said.length && !said[0].you) said.shift();
-  return { said, live: b?.live === true, course: clip(b?.course, 80), subject: clip(b?.subject, 160), earlier: clip(b?.earlier, 3000), notes: clip(b?.notes, 8000), transcript: typeof b?.transcript === 'string' ? b.transcript.trim().slice(-LONGEST) : '' };
+  return { said, live: b?.live === true, course: clip(b?.course, 80), subject: clip(b?.subject, 160), earlier: clip(b?.earlier, 700), notes: clip(b?.notes, 2600), transcript: typeof b?.transcript === 'string' ? b.transcript.trim().slice(-LONGEST) : '' };
 }
 /** The conversation, with the lecture in front of its first message. */
 export function buildChat(r) {

@@ -18,7 +18,7 @@ export const LINGER = 60;     // seconds a question stays once the professor has
 export class Lecture {
   constructor(saved) {
     Object.assign(this, { id: `l${Date.now()}`, title: '', auto: '', description: '', started: Date.now(), seconds: 0, segments: [], summary: '', now: null, topics: [], terms: [], questions: [], answered: [], asked: [], missed: [], retired: [], covered: [], replies: [], learned: {}, sure: {}, kept: [], chat: [], used: null, course: '', seq: 0, qseq: 0, aseq: 0 }, saved);
-    this.partial = null; this.words = null; this.fresh = {}; this.checked = ''; this.replies = this.replies.filter((r) => r.text); for (const r of this.replies) delete r.pending;
+    this.partial = null; this.words = null; this.fresh = {}; this.replies = this.replies.filter((r) => r.text); for (const r of this.replies) delete r.pending;
   }
 
   /** A live guess. It replaces the previous guess and never enters the transcript. */
@@ -38,7 +38,6 @@ export class Lecture {
     if (!text) return null;
     let s = this.segments.at(-1);
     const fresh = !this.joins(start);
-    if (norm(text) === this.checked || norm(this.amend(text, at)) === this.checked) this.checked = true;   // looked at while it was still a guess
     if (fresh) { s = { id: `s${++this.seq}`, t: start, end: at, text: '', count: 0, low: [], sent: 0 }; this.segments.push(s); }
     const base = s.count;
     s.text = s.text ? `${s.text} ${text}` : text;
@@ -47,8 +46,6 @@ export class Lecture {
     s.count = countWords(s.text);
     s.end = at;
     if (reason) { s.unclear = reason; s.closed = true; }
-    if (this.checked === true && (s.read ?? 0) >= base) s.read = s.count;
-    this.checked = '';
     this.recall(s, base, at);
     return s;
   }
@@ -117,7 +114,7 @@ export class Lecture {
     s.text = [...words.slice(0, i), ...now, ...words.slice(i + k)].join(' ');
     s.low = s.low.filter((p) => clear(p)).map(move);
     s.fixes = (s.fixes ?? []).filter((f) => clear(f.i, f.n)).map((f) => ({ ...f, i: move(f.i) })); if (was) s.fixes.push({ i, n: now.length, was });
-    if (s.sent > i) s.sent = Math.max(0, s.sent + by); for (const k of ['read', 'proof']) if (s[k] > i) s[k] = Math.max(0, s[k] + by); s.count += by;
+    if (s.sent > i) s.sent = Math.max(0, s.sent + by); if (s.proof > i) s.proof = Math.max(0, s.proof + by); s.count += by;
     const what = { seg: s.id, at, by: s.text.length - before }; this.changed?.(what); return what;
   }
   /** What was put right once is put right at once the next time. */
@@ -146,15 +143,15 @@ export class Lecture {
     const spoken = this.segments.filter((s) => s.count);
     let from = spoken.findIndex((s) => s.count > s.sent);
     if (from < 0) from = spoken.length;
-    const pick = spoken.slice(Math.max(0, from - 8)).slice(-60);
+    const pick = spoken.slice(Math.max(0, from - 2)).slice(-60);
     const req = {
       subject: this.title, topic: this.now?.topic?.text ?? '', title: this.auto, summary: this.summary,
       segments: pick.map((s) => ({ id: s.id, time: clock(s.t), text: s.text, isNew: s.count > s.sent, unclear: s.low.map((i) => s.text.split(/\s+/)[i]).filter(Boolean) })),
       questions: this.questions.map(({ id, text }) => ({ id, text })),
-      retired: [...pickRelevant(prior.answered, pick, 12), ...this.retired.slice(-12)],
-      covered: [...pickRelevant(this.covered.slice(0, -12).map((c) => c.text), pick, 18), ...this.covered.slice(-12).map((c) => c.text)],
-      fixed: Object.values(this.learned).slice(-30), asked: this.openReply(),
-      prior: [...(prior.summaries ?? []).slice(-3).map((t) => t.slice(0, 450)), ...pickRelevant(prior.covered, pick, 24)], terms: this.terms.slice(-80).map((t) => t.term),
+      retired: [...pickRelevant(prior.answered, pick, 4), ...this.retired.slice(-6)],
+      covered: pickRelevant(this.covered.map((c) => c.text), pick, 8),
+      asked: this.openReply(),
+      prior: [...(prior.summaries ?? []).slice(-1).map((t) => t.slice(0, 350)), ...pickRelevant(prior.covered, pick, 6)], terms: pickRelevant(this.terms.map((t) => t.term), pick, 25),
     };
     return { req, sent: pick.map((s) => [s, s.count]) };
   }
@@ -232,7 +229,7 @@ export class Lecture {
 
   /** Adds up what the AI took for this lecture. */
   spent(u) { this.used = add(this.used ?? { n: 0, in: 0, cached: 0, out: 0, usd: 0 }, u); }
-  toJSON() { const { partial, words, ordinary, changed, fresh, checked, ...rest } = this; return rest; }
+  toJSON() { const { partial, words, ordinary, changed, fresh, ...rest } = this; return rest; }
 }
 
 /** Spoken text and AI answers go into the file as plain words, whatever symbols they contain. */
@@ -269,7 +266,7 @@ export function courseMemory(lectures, current) {
 
 /** Decides when to ask Claude: after enough new finished speech, one request at a time, never on a bare timer. */
 export class Pacer {
-  constructor({ ask, onState, prior, clock, now = () => Date.now(), firstWords = 25, words = 120, gap = 45000 }) { Object.assign(this, { ask, onState, prior, clock, now, firstWords, words, gap }); this.reset(); }
+  constructor({ ask, onState, prior, clock, now = () => Date.now(), firstWords = 45, words = 200, gap = 70000 }) { Object.assign(this, { ask, onState, prior, clock, now, firstWords, words, gap }); this.reset(); }
   reset() { this.ctl?.abort(); this.ctl = null; this.busy = false; this.last = -Infinity; this.holdUntil = 0; this.fails = 0; this.blocked = null; this.runs = 0; this.again = false; }
   due(lecture) {
     // The quick answer to a question asked aloud is checked along with the notes: a round of its own would cost as much as all of them.
