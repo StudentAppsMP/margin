@@ -109,8 +109,8 @@ let still = 0;   // set when words stop coming: the speaker has paused
 const events = (me) => {
   const mine = (f) => (...a) => { if (source === me.src) f(...a); };
   return {
-    partial: mine((t, paused) => { lecture.setPartial(t, elapsed()); write(); hear(paused); clearTimeout(still); still = setTimeout(() => { hear('long'); repair(true); }, setup.kind === 'page' ? 1000 : 500); }),
-    final: mine((f) => { const s = lecture.addFinal(f, elapsed()); write(); if (s) { hear(setup.kind !== 'page'); $('ask').disabled = false; saveSoon(); if (phase === 'live') { repair(); proofread(); pacer.tick(lecture); } } }),
+    partial: mine((t, paused) => { lecture.setPartial(t, elapsed()); write(); hear(paused); clearTimeout(still); still = setTimeout(() => hear('long'), setup.kind === 'page' ? 1000 : 500); }),
+    final: mine((f) => { const s = lecture.addFinal(f, elapsed()); write(); if (s) { hear(setup.kind !== 'page'); $('ask').disabled = false; saveSoon(); if (phase === 'live') { proofread(); pacer.tick(lecture); } } }),
     state: mine((s) => {
       mic = s;
       if (s === 'live' && phase === 'starting') { store.set('asked', null); store.set('draft', null); phase = 'live'; ranAt = performance.now(); keepAwake(true); }
@@ -134,7 +134,7 @@ const pacer = new Pacer({
 let undo = null;     // takes back the last deletion, until new notes have been written
 let draft = null;   // the notes while they are still being written
 function choosePace() {
-  pacer.brain = realBrain; Object.assign(pacer, { firstWords: 20, words: 110, gap: 45000 }, realBrain?.pace);
+  pacer.brain = realBrain; Object.assign(pacer, { firstWords: 45, words: 200, gap: 70000 });
   if (!pacer.brain) pacer.blocked = { message: onClaude ? 'Claude isn’t available here, so there are no explanations. Captions still work.' : 'The transcript works without an account. AI notes, answers and corrections need an AI account of yours, or an API key from any AI service.' };
   else if (pacer.blocked && !pacer.blocked.code) pacer.blocked = null;
   aiTrouble = pacer.blocked;
@@ -504,7 +504,7 @@ function renderAll() { redraw(); render(); renderInsight(); renderSaved(); rende
 
 /* ---------- the answer to the latest question asked aloud ---------- */
 const ear = new Ear(); let turn = null, viewing = null;   // turn: the question being followed. viewing: an earlier one, or null to follow the latest
-const MOST = 3, CHECKS = [16, 34], CAP = 60;   // tries for one question; words said after it at which to check whether it is over, and when it surely is
+const MOST = 2, CAP = 40;   // tries for one question, and the words said after it when it is surely over
 /** Follows the newest words. The answer is begun while the question is still being asked, and shown once it has been. */
 function hear(paused = false) {
   if (!['live', 'stopping'].includes(phase)) return;
@@ -514,7 +514,7 @@ function hear(paused = false) {
     turn.q = q; if (!turn.r.question) turn.r.heard = q; if (h.ended) reveal(turn);
     // The last word of an unfinished question may be half a word, so it is left out. A letter or two of difference needs no new answer.
     const words = q.split(' '), want = h.ended ? q : words.slice(0, -1).join(' '), more = want.split(' ').length - turn.sent.split(' ').length;
-    if (!turn.runs || (turn.runs < MOST && (h.ended ? more || distance(norm(want), norm(turn.sent)) > 3 : more >= 4 && turn.runs < 2))) ask(turn, want);
+    if (!turn.runs || (turn.runs < MOST && h.ended && (more > 1 || distance(norm(want), norm(turn.sent)) > 3))) ask(turn, want);
   }
   leaveBehind();
 }
@@ -526,7 +526,7 @@ async function ask(t, q, byHand = false) {
   const { l, r, ctl } = t, brain = pacer.brain, run = ++t.runs, final = t.shown; t.sent = q; t.skip = false;
   if (!brain || pacer.blocked) { r.failed = !brain && !onClaude ? 'Answers need an AI account or an API key.' : pacer.blocked?.message ?? 'There is no AI to answer.'; return renderAnswer(); }
   t.open++; if (t.shown) { r.pending = true; renderAnswer(); }
-  const body = { question: byHand ? `Answer the last question or problem raised in these words: ${l.tail(50)}` : q, open: !final, subject: l.title || l.auto, course: place(l), topic: l.now?.topic?.text, summary: l.summary, recent: l.tail(150), terms: l.terms.slice(-5).map(({ term, definition }) => ({ term, definition })) };
+  const body = { question: byHand ? `Answer the last question or problem raised in these words: ${l.tail(50)}` : q, open: !final, subject: l.title || l.auto, course: place(l), topic: l.now?.topic?.text, summary: l.summary, recent: l.tail(100), terms: l.terms.slice(-3).map(({ term, definition }) => ({ term, definition })) };
   // A later try knows more of the question, so its words replace those of an earlier one, never the other way round.
   const put = (text) => { const a = readAnswer(text); if (ctl.signal.aborted || run < t.best || a.skip || !a.text) return a; t.best = run; Object.assign(r, { text: a.text, why: a.why, question: a.question || r.question }); if (t.shown) renderAnswer(); return a; };
   for (let n = 0; ; n++) {
@@ -547,14 +547,10 @@ async function ask(t, q, byHand = false) {
   delete r.pending; if (t.shown) { saveSoon(); renderAnswer(); }
 }
 /** Takes the answer off the card when the professor has moved on. It stays in the notes and behind the arrows. */
-async function leaveBehind() {
+function leaveBehind() {
   const t = turn; if (!t?.shown || t.r.gone || !['live', 'stopping'].includes(phase)) return;
   const n = lecture.spoken() - t.mark; if (n < 4) return;
-  const since = lecture.tail(n), go = () => { if (t.r.gone) return; t.r.gone = true; saveSoon(); renderAnswer(); };
-  if (n >= CAP || LEAVES.test(since)) return go();
-  const k = t.checks ?? 0; if (k >= CHECKS.length || n < CHECKS[k] || !pacer.brain?.moved || pacer.brain.sparing || pacer.blocked) return;
-  t.checks = CHECKS.filter((c) => c <= n).length;
-  try { if (await pacer.brain.moved({ question: t.r.question || t.r.heard, since }, t.ctl.signal) && turn === t) go(); } catch { /* the word count decides */ }
+  if (n >= CAP || LEAVES.test(lecture.tail(n))) { t.r.gone = true; saveSoon(); renderAnswer(); }
 }
 const STANDING = { quick: 'Quick answer, can be wrong', checked: 'Checked against the lecture', better: 'Improved after a closer look', professor: 'The professor’s own answer' };
 function renderAnswer() {
@@ -575,37 +571,16 @@ function renderAnswer() {
 /** For a question that was put without sounding like one. */
 function answerNow() { if (!lecture.segments.length || lecture.replies.at(-1)?.pending) return; begin('What was just said'); reveal(turn); ask(turn, turn.q, true); }
 
-/* ---------- misheard words are put right within seconds, from what the lecture is about ---------- */
-// The word list of the subject does this at once and for nothing. A fast model looks at words that were heard badly as soon as they are there. After that every paragraph is read for sense, see `proofread`.
-const GAP = 6000, SOON = 14, mend = { busy: false, at: 0, gap: GAP, timer: 0 };
-/** `paused`: the speaker has stopped for a moment, so what is there won't get any longer for now. */
-async function repair(paused = false) {
-  const brain = pacer.brain, l = lecture; if (!brain?.repair || brain.sparing || pacer.blocked || mend.busy || !['live', 'stopping'].includes(phase)) return;
-  const early = mend.at + mend.gap - Date.now(); if (early > 0) { clearTimeout(mend.timer); mend.timer = setTimeout(() => repair(paused), early + 20); return; }
-  const open = l.segments.slice(-6).filter((s) => !s.gap && s.count > (s.read ?? 0)).map((s) => ({ s, from: s.read ?? 0, words: s.text.split(/\s+/) }));
-  const text = open.map((o) => o.words.slice(o.from).join(' ')).join('\n'), n = open.reduce((sum, o) => sum + o.words.length - o.from, 0);
-  if (n < (paused ? 4 : SOON) || !open.some((o) => o.s.low.some((k) => k >= o.from))) return;
-  mend.busy = true; mend.at = Date.now(); for (const o of open) o.s.read = o.s.count;
-  const all = l.segments.map((s) => s.text).join(' '), before = all.slice(0, Math.max(0, all.length - open.reduce((n, o) => n + o.words.slice(o.from).join(' ').length + 1, 0))).slice(-500);
-  try {
-    const fixes = await brain.repair({ subject: l.title || l.auto, course: place(l), likely: ready?.hints(`${before.split(' ').slice(-3).join(' ')} ${text}`) ?? [], topic: l.now?.topic?.text, about: l.summary, before, text, unsure: open.flatMap((o) => o.s.low.filter((k) => k >= o.from).map((k) => o.words[k])).filter(Boolean), known: [...new Set([...(courseMemory(lectures(), l).words ?? []), ...l.terms.map((t) => t.term), ...Object.values(l.learned)])] });
-    mend.gap = GAP;
-    if (l === lecture) for (const f of fixes) {
-      let done = false; for (const o of open) if (!done) done = Boolean(l.fix(o.s.id, f.wrong, f.right, o.from));
-      if (!done) { l.learn(f.wrong, f.right, elapsed()); const s = l.segments.at(-1); if (l.partial) { l.setPartial(l.partial.text, l.partial.at); } else if (s) l.recall(s, 0, elapsed()); }
-    }
-    if (fixes.length) { write(); renderAnswer(); saveSoon(); }
-  } catch (e) { mend.gap = e.permanent ? 300000 : Math.min(60000, mend.gap * 3); /* the thorough look that follows may still find it */ }
-  mend.busy = false; if (l === lecture && l.segments.some((s) => s.count > (s.read ?? 0) && !s.gap)) repair();
-}
-/* Every finished paragraph is read once for sense by a better model, with what came before and after it. */
-const PARAGRAPH = 38, LONGER = 120, proof = { busy: false, wait: 3000, until: 0 };
+/* ---------- misheard words are put right, from what the lecture is about ---------- */
+// The word list of the subject does this at once and for nothing. After that every stretch of the transcript is read for sense once,
+// with a little of what came before and after it. Longer stretches cost less, because the instructions go along each time.
+const STRETCH = 110, proof = { busy: false, wait: 3000, until: 0 };
 /** `all`: the lecture has stopped or paused, so the last words are read as well. */
 async function proofread(all = false) {
   const brain = pacer.brain, l = lecture; if (!brain?.proof || pacer.blocked || proof.busy || phase === 'idle' || Date.now() < proof.until) return;
   const said = l.segments.filter((s) => !s.gap && !s.cut && s.count), end = all || phase !== 'live' ? said.length : said.length - 1, open = []; let n = 0;
   for (const s of said.slice(0, end)) if (s.count > (s.proof ?? 0)) { if (open.length && n + s.count > 200) break; open.push(s); n += s.count; }
-  if (!n || (n < (brain.sparing ? LONGER : PARAGRAPH) && !(all || phase !== 'live'))) return;
+  if (!n || (n < STRETCH && !(all || phase !== 'live'))) return;
   proof.busy = true; const counts = open.map((s) => s.count), first = said.indexOf(open[0]), text = open.map((s) => s.text).join('\n'), before = said.slice(0, first).map((s) => s.text).join(' ').slice(-900);
   const after = [...said.slice(said.indexOf(open.at(-1)) + 1).map((s) => s.text), l.partial?.text ?? ''].join(' ').trim().slice(0, 400);
   try {

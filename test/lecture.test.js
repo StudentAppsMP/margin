@@ -99,7 +99,7 @@ test('long memories keep the lines closest to what is being said', () => {
   const l = new Lecture({ id: 'n', course: 'c', started: 2 }); l.addFinal({ text: 'Mitochondria produce energy for the cell.' }, 1);
   const covered = [...Array(200)].map((_, i) => ({ text: `Filler statement number ${i}.` })); covered[3] = { text: 'Mitochondria carry their own genome.' };
   const { req } = l.request(courseMemory([{ id: 'p', course: 'c', started: 1, covered }], l));
-  assert.equal(req.prior.length, 24); assert.ok(req.prior.some((t) => t.includes('own genome')));
+  assert.equal(req.prior.length, 6); assert.ok(req.prior.some((t) => t.includes('own genome')));
 });
 test('long, double or repeated questions are not shown', () => {
   const q = (text) => ({ id: '', text, why: 'w', quote: 'after the contract is signed', seg: 's1' });

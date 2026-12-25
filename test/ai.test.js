@@ -123,11 +123,11 @@ test('the server gives out the page and nothing beside it', async () => {
 
 /* ---------- limits and refusals ---------- */
 const spent = (id) => json(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota, please check your plan and billing details.', ...(id ? { details: [{ violations: [{ quotaId: id }] }] } : {}) } });
-test('a free Gemini key: when the better model is used up the light one takes over, and Margin asks less', async () => {
+test('a free Gemini key: when the better model is used up the light one takes over', async () => {
   for (const quota of ['GenerateRequestsPerDayPerProjectPerModel-FreeTier', null]) {
     let t = 0; const asked = [], get = async (url) => { const m = /models\/([^:]+):/.exec(url)[1]; asked.push(m); return m.includes('lite') ? ANSWERS.gemini('Yes.') : spent(quota); };
-    const ai = connect({ provider: 'gemini', key: KEY.gemini }, null, get, () => t), brain = brainOf(ai); assert.equal(brain.sparing, false);
-    assert.equal(await ai.say({ ...what, tier: 'best' }), 'Yes.'); assert.equal(await ai.say({ ...what, tier: 'best' }), 'Yes.'); assert.equal(brain.sparing, true);
+    const ai = connect({ provider: 'gemini', key: KEY.gemini }, null, get, () => t);
+    assert.equal(await ai.say({ ...what, tier: 'best' }), 'Yes.'); assert.equal(await ai.say({ ...what, tier: 'best' }), 'Yes.');
     assert.deepEqual(asked, ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']); t = 4e6; await ai.say({ ...what, tier: 'best' }); assert.equal(asked[3], 'gemini-3.8-flash');
   }
   await assert.rejects(connect({ provider: 'gemini', key: KEY.gemini }, null, async () => spent('X-PerDay-Y')).say(what), (e) => e.code === 'day' && e.wait > 0);
@@ -224,6 +224,12 @@ test('the app sends the key of an own service to the address it was given for, a
 });
 test('a free Groq key: requests stay small, the other model takes over, and the daily limit is told apart', async () => {
   const link = { provider: 'groq', key: 'k', models: { quick: 'openai/gpt-oss-20b', good: 'openai/gpt-oss-120b', best: 'openai/gpt-oss-120b' } }, full = (per) => json(429, { error: { message: `Rate limit reached for model on tokens per ${per} (TP${per === 'day' ? 'D' : 'M'}): Limit 8000, Used 7000, Requested 3000.`, type: 'tokens', code: 'rate_limit_exceeded' } }), asked = [];
-  const ai = connect(link, null, async (_, o) => { const b = JSON.parse(o.body); asked.push(b); return b.model.includes('120b') ? full('minute') : common('Yes.'); }); assert.equal(await ai.say({ ...what, tier: 'best', task: 'notes' }), 'Yes.'); assert.ok(asked[0].max_tokens < 4000); assert.equal(asked[1].model, 'openai/gpt-oss-20b'); assert.ok(ai.sparing);
+  const ai = connect(link, null, async (_, o) => { const b = JSON.parse(o.body); asked.push(b); return b.model.includes('120b') ? full('minute') : common('Yes.'); }); assert.equal(await ai.say({ ...what, tier: 'best', task: 'notes' }), 'Yes.'); assert.ok(asked[0].max_tokens < 4000); assert.equal(asked[1].model, 'openai/gpt-oss-20b');
   await assert.rejects(connect(link, null, async () => full('day')).say(what), { code: 'day' });
+});
+test('everything Margin asks for goes to the cheapest model, and stays small', async () => {
+  const asked = [], brain = brainOf({ name: 'AI', say: async (q) => { asked.push(q); return '{}'; } }), said = 'word '.repeat(5000), many = Array(200).fill('a term');
+  await brain.notes({ summary: said, segments: [{ id: 's1', time: '0:01', text: 'Demand falls.', isNew: true }] }); await brain.answer({ question: 'Why?', recent: said, summary: said }); await brain.proof({ text: 'Demand falls.', before: said, after: said, about: said, known: many, likely: many });
+  assert.ok(asked.every((q) => q.tier === 'quick')); const size = (q) => (q.system + q.messages.map((m) => m.content).join('')).length / 4;
+  assert.ok(size(asked[0]) < 2100 && size(asked[1]) < 1100 && size(asked[2]) < 800, asked.map(size).join());
 });

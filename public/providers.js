@@ -31,7 +31,7 @@ const chat = (name, site, keys, looks, wish, think = () => ({})) => ({
 export const NO_KEY = 'none';
 const low = () => ({ reasoning_effort: 'low' }), oss = (_, model) => (/gpt-oss/.test(model) ? low() : {});
 /** `models`: quick for what has to be there at once, good for judgement and the chat, best for the notes. Prices are dollars for a million tokens: read, read from cache, written.
- * `patience`: how long to wait for the first word before a lighter model takes over. `pace`: how often the notes are renewed, where that differs. */
+ * `patience`: how long to wait for the first word before a lighter model takes over. */
 export const PROVIDERS = {
   claude: {
     name: 'Claude', maker: 'Anthropic', site: 'https://api.anthropic.com', keys: 'https://platform.claude.com/settings/keys', sample: 'sk-ant-…', looks: /^sk-ant-\S{20,}$/,
@@ -64,7 +64,7 @@ export const PROVIDERS = {
   },
   gemini: {
     name: 'Gemini', maker: 'Google', site: 'https://generativelanguage.googleapis.com', keys: 'https://aistudio.google.com/apikey', sample: 'AI Studio key', looks: /^(AIza|AQ\.)[\w.-]{20,}$/,
-    models: { quick: 'gemini-3.5-flash-lite', good: 'gemini-3.5-flash-lite', best: 'gemini-3.8-flash' }, patience: 7000, pace: { words: 60, gap: 25000 },
+    models: { quick: 'gemini-3.5-flash-lite', good: 'gemini-3.5-flash-lite', best: 'gemini-3.8-flash' }, patience: 7000,
     // The price of 3.8 Flash doubles with the new year.
     get prices() { const n = Date.now() < Date.UTC(2027, 0, 1) ? 1 : 2; return { 'gemini-3.5-flash-lite': [0.3, 0.03, 2.5], 'gemini-3.8-flash': [0.75 * n, 0.075 * n, 3.75 * n] }; },
     list: '/v1beta/models?pageSize=200', ids: (r) => r.models?.filter((m) => m.supportedGenerationMethods?.includes('generateContent')).map((m) => m.name.replace('models/', '')),
@@ -93,8 +93,8 @@ export const PROVIDERS = {
   openrouter: chat('OpenRouter', 'https://openrouter.ai/api/v1', 'https://openrouter.ai/settings/keys', /^sk-or-\S{20,}$/, { quick: [/^google\/gemini-[\d.]+-flash-lite$/, /^openrouter\/auto$/], best: [/^google\/gemini-[\d.]+-flash$/, /^openrouter\/auto$/] }, () => ({ reasoning: { effort: 'low' } })),
   mistral: chat('Mistral', 'https://api.mistral.ai/v1', 'https://console.mistral.ai/api-keys', null, { quick: [/^mistral-[\w-]*flash/, /^mistral-small/], best: [/^mistral-large/, /^mistral-medium/] }),
   deepseek: chat('DeepSeek', 'https://api.deepseek.com', 'https://platform.deepseek.com/api_keys', null, { quick: [/^deepseek-flash$/, /flash|chat/] }, (tier) => (tier === 'best' ? low() : { thinking: { type: 'disabled' } })),
-  // Without paying, Groq takes 8,000 tokens a minute, and counts the longest answer we allow as if it were written. So Margin allows less and asks less often.
-  groq: { ...chat('Groq', 'https://api.groq.com/openai/v1', 'https://console.groq.com/keys', /^gsk_\S{20,}$/, { quick: [/gpt-oss-20b$/, /instant/], best: [/gpt-oss-120b$/, /versatile/] }, oss), pace: { words: 160, gap: 60000 }, most: { quick: 1000, good: 2000, best: 3500 } },
+  // Without paying, Groq takes 8,000 tokens a minute, and counts the longest answer we allow as if it were written. So Margin allows less.
+  groq: { ...chat('Groq', 'https://api.groq.com/openai/v1', 'https://console.groq.com/keys', /^gsk_\S{20,}$/, { quick: [/gpt-oss-20b$/, /instant/], best: [/gpt-oss-120b$/, /versatile/] }, oss), most: { quick: 2000, good: 2000, best: 3500 } },
   together: chat('Together AI', 'https://api.together.ai/v1', 'https://api.together.ai/settings/api-keys', /^tgp_v1_\S{20,}$/, { quick: [/GLM-[\d.]+-Flash$/i, /MiniMax-[\w.]+-Flash$/i, /gpt-oss-120b$/, /turbo/i] }, oss),
   cerebras: chat('Cerebras', 'https://api.cerebras.ai/v1', 'https://cloud.cerebras.ai', /^csk-\S{20,}$/, { quick: [/gpt-oss-120b$/, /glm/i] }, oss),
   fireworks: chat('Fireworks', 'https://api.fireworks.ai/inference/v1', 'https://app.fireworks.ai/settings/users/api-keys', /^fw_\S{16,}$/, { quick: [/gpt-oss-120b$/, /glm[\w-]*flash$/, /deepseek[\w-]*flash$/] }, oss),
@@ -113,7 +113,7 @@ export function address(text) {
   if ((u.protocol !== 'https:' && !local) || u.username || u.password || (!local && !u.hostname.includes('.'))) return null;
   const path = u.pathname.replace(/\/+$/, '').replace(/\/(chat\/completions|models)$/, ''); return u.origin + (path || '/v1');
 }
-const LIMIT = { quick: 1500, good: 5000, best: 16000 };   // the longest answer, thinking included
+const LIMIT = { quick: 4000, good: 5000, best: 16000 };   // the longest answer, thinking included
 
 /* ---------- what can go wrong, in words ---------- */
 const WORDS = {
@@ -163,7 +163,7 @@ export function cost(id, model, { in: read, cached, written = 0, out }) { const 
  */
 export function connect(link, used, get = fetch, now = Date.now) {
   const id = link.provider, p = PROVIDERS[id], name = link.name ?? p.name, M = link.models ?? p.models, base = link.base ?? link.site ?? p.site, own = link.key ? p.head(link.key) : {};
-  const instead = {}, plainly = new Set(), resting = {}; let free = false;   // models that stand in for others, models that don't take our settings, models whose limit is reached and until when
+  const instead = {}, plainly = new Set(), resting = {};   // models that stand in for others, models that don't take our settings, models whose limit is reached and until when
   const send = async (path, init) => { try { return await get(base + path, init); } catch (e) { if (init.signal?.aborted) throw e; throw failure('offline', name); } };
   const refused = async (r) => { const b = await r.json().catch(() => ({})), body = Array.isArray(b) ? b[0] : b; return Object.assign(failure(diagnose(r.status, body), name, [body?.error?.message, body?.error, body?.message, body?.detail].find((m) => typeof m === 'string') ?? ''), { status: r.status }); };
   async function models(signal) { const r = await send(p.list, { headers: own, signal }); if (!r.ok) throw await refused(r); return p.ids(await r.json()) ?? []; }
@@ -203,8 +203,7 @@ export function connect(link, used, get = fetch, now = Date.now) {
           for (const m of Object.values(M)) if (use(m) === model) instead[m] = next; continue;
         }
         if (e.code === 'busy' || e.code === 'day') {
-          // Without paying, Google gives the better Gemini model about 20 requests a day and the light one a few hundred. So the light one takes over, and Margin asks less often.
-          if (['gemini', 'groq'].includes(id) && [413, 429].includes(e.status)) free = true;
+          // Without paying, Google gives the better Gemini model about 20 requests a day and the light one a few hundred. So the light one takes over.
           resting[model] = now() + (e.code === 'day' ? 3600000 : 90000); if (pick(what.tier) !== model) continue;
           delete resting[model];
         }
@@ -212,7 +211,7 @@ export function connect(link, used, get = fetch, now = Date.now) {
       } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
     }
   }
-  /** Whether it really answers, for the quick work and for the notes. A key can be valid and still not be allowed to ask anything. */
-  const test = (signal) => Promise.all(['quick', 'best'].map((tier) => say({ task: 'chat', tier, system: 'You check a connection. Reply with one word.', messages: [{ role: 'user', content: 'Reply with the word: ready' }] }, signal)));
-  return { id, name: name, pace: p.pace, say, models, test, get sparing() { return free; } };
+  /** Whether it really answers. A key can be valid and still not be allowed to ask anything. */
+  const test = (signal) => say({ task: 'chat', tier: 'quick', system: 'You check a connection. Reply with one word.', messages: [{ role: 'user', content: 'Reply with the word: ready' }] }, signal);
+  return { id, name: name, say, models, test };
 }

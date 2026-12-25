@@ -118,7 +118,7 @@ export function account({ $, el, store, toast, lecture, changed }) {
       ...(fixed ? [] : [el('button', { type: 'button', cls: 'mini', textContent: picking ? 'Keep this one' : 'Change', on: () => { picking = !picking; way = 'login'; error = ''; joined = null; draw(); } }), el('button', { type: 'button', cls: 'mini', textContent: 'Disconnect', on: () => leave(id) })]))]
       : [el('p', { textContent: 'The transcript works without an account. AI notes, answers and corrections need an AI account of yours, or an API key from any AI service.' })]));
     const m = id && !fixed && PROVIDERS[id].common ? more(id) : {}, rest = [...(m.all ?? [])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })); $('modelrow').hidden = !m.models || fresh || picking;
-    if (m.models) { $('modelpick').replaceChildren(el('option', { value: '', textContent: m.models.quick === m.models.best ? `Automatic: ${m.models.best}` : 'Automatic' }), ...rest.map((n) => el('option', { value: n, textContent: n }))); $('modelpick').value = m.own ?? ''; }
+    if (m.models) { $('modelpick').replaceChildren(el('option', { value: '', textContent: `Automatic: ${m.models.quick}` }), ...rest.map((n) => el('option', { value: n, textContent: n }))); $('modelpick').value = m.own ?? ''; }
   }
   /** Two ways in: a login, or a key. Many keys show whose they are. For the others the person says it; Margin never tries a key at several services. */
   function drawForm() {
