@@ -1,5 +1,5 @@
 // Downloads Margin's app for this computer. The files lie in parts on the project's `downloads` branch, because GitHub takes no file over 100 MB; here they become one file again.
-const AT = 'https://raw.githubusercontent.com/eednnwjennkdjwr/margin/downloads/';
+const AT = 'https://raw.githubusercontent.com/StudentAppsMP/margin/downloads/';
 /** Which system this is: 'win', 'mac', or null for phones and everything else. */
 export const systemOf = (n) => (/iPhone|iPad|Android|Mobile/.test(n.userAgent) || (/Mac/.test(n.userAgent) && n.maxTouchPoints > 1) ? null : /Windows/.test(n.userAgent) ? 'win' : /Mac/.test(n.userAgent) ? 'mac' : null);
 /** Which file fits. Macs since 2020 have Apple's own chip, so that is the guess when the browser doesn't say. */

@@ -4,7 +4,7 @@ Answers the professor's questions, explains core concepts and corrects the trans
 
 ## Get it
 
-- **Mac and Windows app:** press **Get the app** on [the website](https://eednnwjennkdjwr.github.io/margin/). The app isn't signed by Apple or Microsoft, so the first start needs one more step. Windows: **More info**, then **Run anyway**. Mac: open it once, then **System Settings, Privacy & Security, Open Anyway**.
+- **Mac and Windows app:** press **Get the app** on [the website](https://studentappsmp.github.io/margin/). The app isn't signed by Apple or Microsoft, so the first start needs one more step. Windows: **More info**, then **Run anyway**. Mac: open it once, then **System Settings, Privacy & Security, Open Anyway**.
 - **Website:** open it in Chrome or Edge, on a laptop or a phone. **Install as an app** in the sidebar gives it a window of its own.
 
 ## Your own AI
