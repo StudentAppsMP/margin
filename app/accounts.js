@@ -2,7 +2,7 @@
 // The page can only reach the few addresses named here, and never gets to see a key.
 import { existsSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
-import { PROVIDERS, diagnose } from '../public/providers.js';
+import { PROVIDERS, address, diagnose } from '../public/providers.js';
 
 const MAY = {
   claude: { GET: /^\/v1\/models$/, POST: /^\/v1\/messages$/ },
@@ -10,6 +10,7 @@ const MAY = {
   gemini: { GET: /^\/v1beta\/models$/, POST: /^\/v1beta\/models\/[\w.-]+:streamGenerateContent$/ },
   grok: { GET: /^\/v1\/models$/, POST: /^\/v1\/responses$/ },
 };
+for (const [id, p] of Object.entries(PROVIDERS)) if (p.common) MAY[id] = { GET: /^\/models$/, POST: /^\/chat\/completions$/ };
 const answer = (status, code) => new Response(JSON.stringify({ error: { code } }), { status, headers: { 'Content-Type': 'application/json' } });
 
 /** `lock`: { encrypt(text) gives a Buffer, decrypt(Buffer) gives the text }, both later. Call open() first. */
@@ -30,14 +31,15 @@ export class Accounts {
     if (this.chatgpt?.on) on.openai = { by: 'plan', who: this.chatgpt.who };
     return { on, active: on[this.data.active] ? this.data.active : null };
   }
-  async connect(id, key) {
-    const p = PROVIDERS[id]; if (!p || typeof key !== 'string' || !p.looks.test(key)) return { error: 'key' };
-    let r; try { r = await this.get(p.site + p.list, { headers: p.head(key) }); } catch { return { error: 'offline' }; }
+  /** `at`: where the service is, if it is one of the person's own. The key only ever goes there. */
+  async connect(id, key, at) {
+    const p = PROVIDERS[id], site = p?.site ?? (typeof at === 'string' ? address(at) : null); if (!p || !site || typeof key !== 'string' || !/^[!-~]{1,400}$/.test(key)) return { error: 'key' };
+    let r; try { r = await this.get(site + p.list, { redirect: 'error', headers: p.head(key) }); } catch { return { error: 'offline' }; }
     // Whether it may also ask is what the page finds out next, with a real question.
     if (!r.ok) { const error = diagnose(r.status, await r.json().catch(() => ({}))); if (['key', 'region', 'busy', 'down'].includes(error)) return { error }; }
     if (id === 'openai' && this.chatgpt?.on) await this.chatgpt.signOut();
     if (id === 'grok') this.data.grok = false;
-    this.data.keys[id] = key; return this.settle(id);
+    if (!p.site) this.data.site = site; this.data.keys[id] = key; return this.settle(id);
   }
   /** `id`: the service whose plan is to be used, OpenAI or Grok. */
   async signIn(id = 'openai') {
@@ -57,7 +59,7 @@ export class Accounts {
     if (!MAY[id]?.[request.method]?.test(path)) return answer(404, 'not_allowed');
     const p = PROVIDERS[id], plan = id === 'openai' && this.chatgpt?.on, body = request.method === 'POST' ? await request.text() : undefined, beta = request.headers.get('anthropic-beta');
     if (id === 'grok' && this.data.grok) return path.endsWith('/models') ? new Response('{"data":[]}') : this.grok.ask(body, request.signal);
-    const go = async (key) => { const { 'anthropic-dangerous-direct-browser-access': _, ...head } = p.head(key); return this.get(p.site + path + query, { method: request.method, body, signal: request.signal, redirect: 'error', headers: { ...head, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(id === 'claude' && beta ? { 'anthropic-beta': beta } : {}) } }); };
+    const go = async (key) => { const { 'anthropic-dangerous-direct-browser-access': _, ...head } = p.head(key); return this.get((p.site ?? this.data.site) + path + query, { method: request.method, body, signal: request.signal, redirect: 'error', headers: { ...head, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(id === 'claude' && beta ? { 'anthropic-beta': beta } : {}) } }); };
     try {
       let key = plan ? await this.chatgpt.token() : this.data.keys[id]; if (!key) return answer(401, 'signed_out');
       let r = await go(key); if (plan && r.status === 401) { key = await this.chatgpt.token(key); r = await go(key); }

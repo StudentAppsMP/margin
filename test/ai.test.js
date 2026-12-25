@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PROVIDERS, connect, cost, diagnose } from '../public/providers.js';
+import { NO_KEY, PROVIDERS, address, connect, cost, diagnose, suit } from '../public/providers.js';
 import { Usage, dayOf, money, tokens } from '../public/usage.js';
 import { AppDownload, fetchApp, kindOf, systemOf } from '../public/download.js';
 import { brainOf } from '../public/brain.js';
@@ -27,7 +27,8 @@ ANSWERS.grok = ANSWERS.openai;
 const KEY = { grok: 'xai-' + 'd'.repeat(60), claude: 'sk-ant-' + 'a'.repeat(40), openai: 'sk-proj-' + 'b'.repeat(40), gemini: 'AIza' + 'c'.repeat(35) };
 const what = { task: 'chat', tier: 'good', system: 'Be brief.', messages: [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello' }, { role: 'user', content: 'Why?' }] };
 
-for (const id of Object.keys(PROVIDERS)) test(`${id}: answers arrive, tokens are counted, and the key goes in a header only`, async () => {
+const OWN = Object.keys(KEY), COMMON = Object.keys(PROVIDERS).filter((id) => PROVIDERS[id].common);   // OWN: services with a language of their own
+for (const id of OWN) test(`${id}: answers arrive, tokens are counted, and the key goes in a header only`, async () => {
   const seen = [], used = [], grew = []; const ai = connect({ provider: id, key: KEY[id] }, (u) => used.push(u), async (url, o) => { seen.push({ url, ...o }); return ANSWERS[id]('Because.'); });
   assert.equal(await ai.say(what, undefined, (t) => grew.push(t)), 'Because.'); assert.equal(grew.at(-1), 'Because.');
   assert.ok(!seen[0].url.includes(KEY[id]) && !seen[0].body.includes(KEY[id])); assert.ok(JSON.stringify(seen[0].headers).includes(KEY[id])); assert.ok(seen[0].url.startsWith(PROVIDERS[id].site)); assert.match(seen[0].body, /Be brief/);
@@ -115,7 +116,7 @@ test('the app checks a key, keeps it encrypted, and lets the page reach nothing 
 test('the server gives out the page and nothing beside it', async () => {
   const port = 20000 + Math.floor(Math.random() * 20000), k = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { PATH: process.env.PATH, PORT: port } }); closers.push(() => k.kill());
   await new Promise((ok, no) => { k.stdout.on('data', ok); k.on('exit', () => no(new Error('it stopped'))); }); const at = `http://127.0.0.1:${port}`, r = await fetch(at); assert.equal(r.status, 200); assert.match(await r.text(), /Margin/);
-  const csp = r.headers.get('content-security-policy'); assert.equal(csp, headers()['Content-Security-Policy']); for (const p of Object.values(PROVIDERS)) assert.ok(csp.includes(p.site));
+  const csp = r.headers.get('content-security-policy'); assert.equal(csp, headers()['Content-Security-Policy']); assert.match(csp, /script-src 'self' 'wasm-unsafe-eval';/); assert.match(headers(null)['Content-Security-Policy'], /connect-src 'self';/);
   for (const path of ['/..%2fpackage.json', '/%2e%2e/server.js', '/package.json', '/nothing.js']) assert.equal((await fetch(at + path)).status, 404); assert.equal((await fetch(at, { method: 'POST' })).status, 405);
   const js = await fetch(`${at}/app.js`), again = await fetch(`${at}/app.js`, { headers: { 'If-None-Match': js.headers.get('etag') } }); assert.match(js.headers.get('content-encoding'), /br|gzip/); assert.equal(again.status, 304);
 });
@@ -132,7 +133,7 @@ test('a free Gemini key: when the better model is used up the light one takes ov
   await assert.rejects(connect({ provider: 'gemini', key: KEY.gemini }, null, async () => spent('X-PerDay-Y')).say(what), (e) => e.code === 'day' && e.wait > 0);
 });
 test('a setting a model doesn’t know is left out for every service, and the service’s own reason is shown', async () => {
-  for (const id of Object.keys(PROVIDERS)) {
+  for (const id of OWN) {
     const settings = (b) => b.reasoning ?? b.output_config ?? b.generationConfig?.thinkingConfig; let n = 0;
     const ai = connect({ provider: id, key: KEY[id] }, null, async (url, o) => { n++; return settings(JSON.parse(o.body)) ? json(400, { error: { message: 'Level not supported' } }) : ANSWERS[id]('Yes.'); });
     assert.equal(await ai.say(what), 'Yes.'); assert.equal(await ai.say(what), 'Yes.'); assert.equal(n, 3);
@@ -187,4 +188,37 @@ test('the app comes in parts and is only handed over when it is whole', async ()
   const saved = [], d = new AppDownload({ nav, get: from(bytes.subarray(5)), save: (f) => saved.push(f.name), changed() {} }); await d.start(); assert.deepEqual([d.state, saved], ['done', ['Margin-Setup.exe']]);
   const f = new AppDownload({ nav, get: async () => json(404, {}), save: () => assert.fail(), changed() {} }); await f.start(); assert.equal(f.label, 'Try again');
   assert.equal(await kindOf({ userAgent: 'Macintosh' }), 'arm'); assert.equal(await kindOf({ userAgent: 'Macintosh', userAgentData: { getHighEntropyValues: async () => ({ architecture: 'x86' }) } }), 'x86'); assert.equal(systemOf({ userAgent: 'iPhone Mobile' }), null);
+});
+
+/* ---------- any other service ---------- */
+const common = (...said) => sse(...said.map((t) => ({ choices: [{ delta: { content: t } }] })), { choices: [{ delta: {}, finish_reason: 'stop' }] }, { choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, prompt_tokens_details: { cached_tokens: 900 }, cost: 0.002 } });
+test('every common service: the answer arrives without the model’s thoughts, and the key goes to that service only', async () => {
+  for (const id of COMMON) {
+    const seen = [], used = [], grew = [], site = PROVIDERS[id].site ?? 'https://ai.example.org/v1', ai = connect({ provider: id, key: 'k'.repeat(30), site, models: { quick: 'a', good: 'b', best: 'b' } }, (u) => used.push(u), async (url, o) => { seen.push([url, o]); return common('<think>h', 'm</think>', 'Be', 'cause.'); });
+    assert.equal(await ai.say(what, undefined, (t) => grew.push(t)), 'Because.'); assert.deepEqual(grew, ['Be', 'Because.']); assert.equal(seen[0][0], `${site}/chat/completions`); assert.equal(seen[0][1].headers.Authorization, `Bearer ${'k'.repeat(30)}`);
+    const b = JSON.parse(seen[0][1].body); assert.equal(b.model, 'b'); assert.equal(b.messages[0].role, 'system'); assert.equal(b.messages.length, 4); assert.deepEqual([used[0].in, used[0].cached, used[0].out, used[0].usd], [1000, 900, 50, 0.002]);
+  }
+  let head; await connect({ provider: 'custom', key: NO_KEY, site: 'http://localhost:11434/v1', models: { quick: 'a', good: 'a', best: 'a' } }, null, async (_, o) => { head = o.headers; return common('Yes.'); }).say(what); assert.ok(!('Authorization' in head));
+});
+test('a common service that doesn’t know our settings is asked plainly, and an answer that stops halfway is an error', async () => {
+  const link = { provider: 'groq', key: 'k', models: { quick: 'gpt-oss-20b', good: 'gpt-oss-120b', best: 'gpt-oss-120b' } }, bodies = [];
+  assert.equal(await connect(link, null, async (_, o) => { const b = JSON.parse(o.body); bodies.push(b); return b.max_tokens ? json(422, { detail: 'Extra inputs are not permitted' }) : common('Yes.'); }).say(what), 'Yes.'); assert.deepEqual(Object.keys(bodies[1]).sort(), ['messages', 'model', 'stream']);
+  await assert.rejects(connect(link, null, async () => sse({ choices: [{ delta: { content: 'Half' } }] })).say(what), { code: 'down' }); await assert.rejects(connect(link, null, async () => sse({ error: { code: 402, message: 'Insufficient credits' } })).say(what), { code: 'credit' });
+});
+test('models are picked from the service’s own list, the newest first', () => {
+  assert.deepEqual(suit('openrouter', ['openrouter/auto', 'google/gemini-2.5-flash', 'google/gemini-3.8-flash', 'google/gemini-3.5-flash-lite', 'google/gemini-4-flash-preview']), { quick: 'google/gemini-3.5-flash-lite', good: 'google/gemini-3.8-flash', best: 'google/gemini-3.8-flash' });
+  assert.deepEqual(suit('groq', ['openai/gpt-oss-20b', 'openai/gpt-oss-120b']), { quick: 'openai/gpt-oss-20b', good: 'openai/gpt-oss-120b', best: 'openai/gpt-oss-120b' }); assert.equal(suit('custom', ['big', 'my-mini']).best, 'my-mini'); assert.equal(suit('custom', ['only']).quick, 'only'); assert.equal(suit('custom', []), null);
+  assert.deepEqual(PROVIDERS.together.ids([{ id: 'a/chat' }, { id: 'b/embed-1' }]), ['a/chat']);
+});
+test('a key is only taken for a service when it shows whose it is', () => {
+  const whose = (key) => Object.keys(PROVIDERS).filter((id) => PROVIDERS[id].looks?.test(key)); assert.deepEqual(whose(`sk-${'a1'.repeat(16)}`), []); assert.deepEqual(whose(`sk-or-v1-${'a'.repeat(64)}`), ['openrouter']); assert.deepEqual(whose(`gsk_${'a'.repeat(52)}`), ['groq']); assert.deepEqual(whose(`sk-${'a'.repeat(20)}T3BlbkFJ${'b'.repeat(20)}`), ['openai']);
+});
+test('an address is made whole, and must be encrypted unless it is this computer', () => {
+  for (const [typed, is] of [['api.example.com', 'https://api.example.com/v1'], ['https://x.org/openai/v1/', 'https://x.org/openai/v1'], ['https://x.org/v1/chat/completions', 'https://x.org/v1'], ['localhost:11434', 'http://localhost:11434/v1'], ['http://x.org/v1', null], ['https://me:pw@x.org', null], ['http://localhost.evil.com', null], ['nonsense', null], ['', null]]) assert.equal(address(typed), is, typed);
+});
+test('the app sends the key of an own service to the address it was given for, and nowhere else', async () => {
+  const sent = [], a = desk(null, async (url, o) => { sent.push([url, o.headers.Authorization]); return json(200, { data: [] }); });
+  assert.deepEqual(await a.connect('custom', 'mine', 'http://ai.example.org/v1'), { error: 'key' }); assert.equal((await a.connect('custom', 'mine', 'https://ai.example.org')).active, 'custom'); assert.equal((await a.relay('custom', '/chat/completions', '', asks('POST', '{}'))).status, 200);
+  assert.equal((await a.relay('custom', '/files', '', asks('GET'))).status, 404); assert.deepEqual(sent, [['https://ai.example.org/v1/models', 'Bearer mine'], ['https://ai.example.org/v1/chat/completions', 'Bearer mine']]);
+  await a.connect('groq', 'gsk', 'https://elsewhere.org'); assert.equal(sent.at(-1)[0], 'https://api.groq.com/openai/v1/models');
 });
