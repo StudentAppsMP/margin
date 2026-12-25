@@ -93,7 +93,8 @@ export const PROVIDERS = {
   openrouter: chat('OpenRouter', 'https://openrouter.ai/api/v1', 'https://openrouter.ai/settings/keys', /^sk-or-\S{20,}$/, { quick: [/^google\/gemini-[\d.]+-flash-lite$/, /^openrouter\/auto$/], best: [/^google\/gemini-[\d.]+-flash$/, /^openrouter\/auto$/] }, () => ({ reasoning: { effort: 'low' } })),
   mistral: chat('Mistral', 'https://api.mistral.ai/v1', 'https://console.mistral.ai/api-keys', null, { quick: [/^mistral-[\w-]*flash/, /^mistral-small/], best: [/^mistral-large/, /^mistral-medium/] }),
   deepseek: chat('DeepSeek', 'https://api.deepseek.com', 'https://platform.deepseek.com/api_keys', null, { quick: [/^deepseek-flash$/, /flash|chat/] }, (tier) => (tier === 'best' ? low() : { thinking: { type: 'disabled' } })),
-  groq: chat('Groq', 'https://api.groq.com/openai/v1', 'https://console.groq.com/keys', /^gsk_\S{20,}$/, { quick: [/gpt-oss-20b$/, /instant/], best: [/gpt-oss-120b$/, /versatile/] }, oss),
+  // Without paying, Groq takes 8,000 tokens a minute, and counts the longest answer we allow as if it were written. So Margin allows less and asks less often.
+  groq: { ...chat('Groq', 'https://api.groq.com/openai/v1', 'https://console.groq.com/keys', /^gsk_\S{20,}$/, { quick: [/gpt-oss-20b$/, /instant/], best: [/gpt-oss-120b$/, /versatile/] }, oss), pace: { words: 160, gap: 60000 }, most: { quick: 1000, good: 2000, best: 3500 } },
   together: chat('Together AI', 'https://api.together.ai/v1', 'https://api.together.ai/settings/api-keys', /^tgp_v1_\S{20,}$/, { quick: [/GLM-[\d.]+-Flash$/i, /MiniMax-[\w.]+-Flash$/i, /gpt-oss-120b$/, /turbo/i] }, oss),
   cerebras: chat('Cerebras', 'https://api.cerebras.ai/v1', 'https://cloud.cerebras.ai', /^csk-\S{20,}$/, { quick: [/gpt-oss-120b$/, /glm/i] }, oss),
   fireworks: chat('Fireworks', 'https://api.fireworks.ai/inference/v1', 'https://app.fireworks.ai/settings/users/api-keys', /^fw_\S{16,}$/, { quick: [/gpt-oss-120b$/, /glm[\w-]*flash$/, /deepseek[\w-]*flash$/] }, oss),
@@ -137,13 +138,13 @@ export const failure = (kind, name, said) => { const [m, extra] = (WORDS[kind] ?
 /** What a service's own error code means here. */
 const code = (c) => ({ insufficient_quota: 'credit', credit_balance_too_low: 'credit', subscription_sharing_usage_limit_exceeded: 'limit', subscription_sharing_usage_unavailable: 'busy', subscription_sharing_user_not_eligible: 'plan', subscription_sharing_user_unavailable: 'busy', subscription_sharing_v2_user_not_eligible: 'plan', invalid_api_key: 'key', signed_out: 'login', plan_limit: 'limit', plan_refused: 'plan', odd: 'odd', offline: 'offline', model_not_found: 'model', missing_scope: 'scope', rate_limit_exceeded: 'busy', unsupported_country_region_territory: 'region' })[c];
 export function diagnose(status, body = {}) {
-  const e = typeof body.error === 'string' ? { message: body.error } : body.error ?? { message: [body.message, body.detail].find((m) => typeof m === 'string') }, said = `${e.message ?? ''} ${JSON.stringify(e.details ?? '')}`, known = code(e.code) ?? code(e.type); if (known) return known;
+  const e = typeof body.error === 'string' ? { message: body.error } : body.error ?? { message: [body.message, body.detail].find((m) => typeof m === 'string') }, said = `${e.message ?? ''} ${JSON.stringify(e.details ?? '')}`, known = code(e.code) ?? code(e.type);
+  if ((status === 429 || status === 413) && /PerDay|per day/i.test(said)) return 'day'; if (known) return known;
   if (status === 402 || /(no|any|all available|purchase) credits|credit balance/i.test(said) || (/billing/i.test(said) && status !== 429)) return 'credit';
   if (/API_KEY_INVALID|api key not valid|api key expired|incorrect api key/i.test(said)) return 'key';
   if (/missing scopes|insufficient permissions/i.test(said)) return 'scope';
   if (/location is not supported|country/i.test(said)) return 'region';
-  if (status === 429 && /PerDay/i.test(said)) return 'day';
-  return status === 401 || status === 403 ? 'key' : status === 404 ? 'model' : status === 429 || status === 503 || status === 529 ? 'busy' : status === 400 || status === 422 ? 'odd' : 'down';
+  return status === 401 || status === 403 ? 'key' : status === 404 ? 'model' : status === 413 || status === 429 || status === 503 || status === 529 ? 'busy' : status === 400 || status === 422 ? 'odd' : 'down';
 }
 
 /* ---------- asking ---------- */
@@ -176,7 +177,7 @@ export function connect(link, used, get = fetch, now = Date.now) {
   const pick = (tier) => { const from = ['best', 'good', 'quick'].slice(['best', 'good', 'quick'].indexOf(tier)).map((t) => use(M[t])); return from.find(ready) ?? from.at(-1); };
 
   async function once(model, { task, tier, system, messages }, signal, onText) {
-    const { path, head = {}, body } = p.ask({ model, tier, system, messages, max: LIMIT[tier], plan: link.plan, json: task === 'notes' });
+    const { path, head = {}, body } = p.ask({ model, tier, system, messages, max: (p.most ?? LIMIT)[tier], plan: link.plan, json: task === 'notes' });
     if (plainly.has(model)) { if (p.common) for (const k of ['max_tokens', 'stream_options', 'reasoning_effort']) delete body[k]; delete body.reasoning; delete body.output_config; delete body.thinking; if (body.generationConfig) body.generationConfig = { maxOutputTokens: LIMIT.best }; if (body.max_output_tokens) body.max_output_tokens = LIMIT.best; }
     const r = await send(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...own, ...head }, body: JSON.stringify(body), signal }); if (!r.ok) throw await refused(r);
     const out = { text: '', in: 0, cached: 0, out: 0, end: null, error: null, said: '' }; let shown = 0;
@@ -203,7 +204,7 @@ export function connect(link, used, get = fetch, now = Date.now) {
         }
         if (e.code === 'busy' || e.code === 'day') {
           // Without paying, Google gives the better Gemini model about 20 requests a day and the light one a few hundred. So the light one takes over, and Margin asks less often.
-          if (id === 'gemini' && e.status === 429) free = true;
+          if (['gemini', 'groq'].includes(id) && [413, 429].includes(e.status)) free = true;
           resting[model] = now() + (e.code === 'day' ? 3600000 : 90000); if (pick(what.tier) !== model) continue;
           delete resting[model];
         }

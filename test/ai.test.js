@@ -222,3 +222,8 @@ test('the app sends the key of an own service to the address it was given for, a
   assert.equal((await a.relay('custom', '/files', '', asks('GET'))).status, 404); assert.deepEqual(sent, [['https://ai.example.org/v1/models', 'Bearer mine'], ['https://ai.example.org/v1/chat/completions', 'Bearer mine']]);
   await a.connect('groq', 'gsk', 'https://elsewhere.org'); assert.equal(sent.at(-1)[0], 'https://api.groq.com/openai/v1/models');
 });
+test('a free Groq key: requests stay small, the other model takes over, and the daily limit is told apart', async () => {
+  const link = { provider: 'groq', key: 'k', models: { quick: 'openai/gpt-oss-20b', good: 'openai/gpt-oss-120b', best: 'openai/gpt-oss-120b' } }, full = (per) => json(429, { error: { message: `Rate limit reached for model on tokens per ${per} (TP${per === 'day' ? 'D' : 'M'}): Limit 8000, Used 7000, Requested 3000.`, type: 'tokens', code: 'rate_limit_exceeded' } }), asked = [];
+  const ai = connect(link, null, async (_, o) => { const b = JSON.parse(o.body); asked.push(b); return b.model.includes('120b') ? full('minute') : common('Yes.'); }); assert.equal(await ai.say({ ...what, tier: 'best', task: 'notes' }), 'Yes.'); assert.ok(asked[0].max_tokens < 4000); assert.equal(asked[1].model, 'openai/gpt-oss-20b'); assert.ok(ai.sparing);
+  await assert.rejects(connect(link, null, async () => full('day')).say(what), { code: 'day' });
+});
