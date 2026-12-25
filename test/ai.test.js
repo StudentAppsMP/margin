@@ -255,8 +255,9 @@ test('all keys used up: it says so, and when the first of them is back', async (
   await assert.rejects(row(2, { k1: 'key', k2: 'key' }).ai.say({}), (e) => e.permanent === true);
 });
 test('a key isn’t given up for what isn’t its fault', async () => {
-  const gone = row(3, { k1: 'offline', k2: 'offline', k3: 'offline' }); await assert.rejects(gone.ai.say({}), { code: 'offline' }); assert.deepEqual(gone.asked, ['k1']); assert.equal(gone.rest.size, 0);
-  const down = row(3, { k1: 'down', k2: 'down' }, ['gemini', 'gemini', 'groq']); assert.equal(await down.ai.say({}), 'k3'); assert.deepEqual(down.asked, ['k1', 'k3']); assert.equal(down.ai.turn, 'k1');
+  const gone = row(3, { k1: 'offline', k2: 'offline', k3: 'offline' }); await assert.rejects(gone.ai.say({}), { code: 'offline' }); assert.deepEqual(gone.asked, ['k1', 'k2', 'k3']); assert.equal(gone.rest.size, 0);
+  const down = row(3, { k1: 'down', k2: 'down' }, ['gemini', 'gemini', 'groq']); assert.equal(await down.ai.say({}), 'k3'); assert.deepEqual(down.asked, ['k1', 'k2', 'k3']); assert.equal(await down.ai.say({}), 'k3'); assert.deepEqual(down.asked, ['k1', 'k2', 'k3', 'k3']); down.t.now += 30001; assert.equal(down.ai.turn, 'k1');
+  const many = row(10, Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`k${i + 1}`, 'down']))); await assert.rejects(many.ai.say({}), { code: 'down' }); assert.equal(many.asked.length, 3);
   const no = row(2, { k1: 'declined' }); await assert.rejects(no.ai.say({}), { code: 'declined' }); assert.deepEqual(no.asked, ['k1']);
   const stop = new AbortController(), cut = row(2, {}); cut.list[0].ai.say = async () => { stop.abort(); throw failure('down', 'x'); }; await assert.rejects(cut.ai.say({}, stop.signal)); assert.deepEqual(cut.asked, []);
 });
@@ -266,4 +267,12 @@ test('the app keeps the keys in their order, and takes over what version 2.2 kep
   await b.remove(refs[1]); assert.equal((await b.remove(refs[2])).use, null);
   writeFileSync(a.file, plain.encrypt(JSON.stringify({ keys: { claude: KEY.claude, custom: 'mine' }, active: 'custom', site: 'https://ai.example.org/v1' }))); const c = await new Accounts({ file: a.file, lock: plain }).open(), was = c.status(); assert.deepEqual(was.keys.map((k) => [k.id, k.site]), [['custom', 'https://ai.example.org/v1'], ['claude', undefined]]); assert.equal(was.use, 'keys');
   assert.deepEqual((await new Accounts({ file: a.file, lock: plain }).open()).status(), was);
+});
+test('a key that stays silent is dropped for the next one, and the lecture doesn’t wait for it again', async () => {
+  const { ai, list, asked, t } = row(2, {}); list[0].patience = 30; list[0].ai.say = (_, signal) => { asked.push('k1'); return new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason))); };
+  const from = Date.now(); assert.equal(await ai.say({}), 'k2'); assert.ok(Date.now() - from < 1000); assert.equal(await ai.say({}), 'k2'); assert.deepEqual(asked, ['k1', 'k2', 'k2']);
+  t.now += 30001; list[0].ai.say = async (_, signal, onText) => { onText('Slo'); await new Promise((r) => setTimeout(r, 80)); return 'slow but talking'; }; assert.equal(await ai.say({}), 'slow but talking');
+});
+test('a key that keeps being busy is tried less and less often', async () => {
+  const { ai, rest, t } = row(2, { k1: 'busy' }); const waits = []; for (let i = 0; i < 7; i++) { await ai.say({}); waits.push(rest.get('k1').until - t.now); t.now = rest.get('k1').until + 1; } assert.deepEqual(waits.map((w) => w / 1000), [90, 180, 360, 720, 1440, 2880, 3600]);
 });

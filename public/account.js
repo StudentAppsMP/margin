@@ -11,8 +11,8 @@ const PAGE = 'https://claude.ai/artifact/XYY9rxZcW5BVwSdK8amgfY';   // Margin on
 /** `lecture`: hears about usage too. `changed`: another AI answers from now on. */
 export function account({ $, el, icon, store, toast, lecture, changed }) {
   // state: { use, plans, keys }. use: what answers, a plan ('openai', 'grok') or 'keys'. keys: [{ ref, id, end }] in their order, on the website with the `key` itself.
-  const usage = new Usage(store), rest = new Map(); let fixed = null, state = { use: null, plans: {}, keys: [] }, way = 'openai', busy = null, error = '', joined = null, offer = null, cloud = null, from = '', sure = '';
-  // joined: what has just been connected. offer: the app for this computer, on the website. from: the service the key is from, once it is known. rest: keys that are used up for now, see inOrder. sure: the key that goes at the next press.
+  const usage = new Usage(store), rest = new Map(); let fixed = null, state = { use: null, plans: {}, keys: [] }, way = 'openai', busy = null, error = '', joined = null, offer = null, cloud = null, from = '', sure = '', naming = '';
+  // joined: what has just been connected. offer: the app for this computer, on the website. from: the service the key is from, once it is known. rest: keys that are used up for now, see inOrder. sure: the key that goes at the next press. naming: the key whose name is being typed.
   /** What else is known of a key: { site, name, models, all, own }. `all`: the models to choose from. `own`: the one the person chose. */
   const more = (k) => { const all = store.get('services', {}); return all[k.ref] ?? all[k.id] ?? {}; }, learn = (ref, facts) => { const all = store.get('services', {}); if (facts) all[ref] = { ...all[ref], ...facts }; else delete all[ref]; store.set('services', all); };
   function used(u) { usage.add(u); lecture().spent(u); drawButton(); if ($('account').open) drawUsage(); }
@@ -33,10 +33,11 @@ export function account({ $, el, icon, store, toast, lecture, changed }) {
   let line = null;   // the keys in their order, while they are what answers
   function brain() {
     line = null; if (fixed) return fixed.brain; if (!state.use) return null; if (state.use !== 'keys') return brainOf(connect(plan(state.use), used));
-    const list = usable(); if (!list.length) return null; line = inOrder(list.map((k) => ({ ref: k.ref, service: more(k).site ?? k.id, ai: connect(link(k), used) })), rest, turned); return brainOf(line);
+    const list = usable(); if (!list.length) return null; line = inOrder(list.map((k) => ({ ref: k.ref, service: more(k).site ?? k.id, patience: k.id === 'custom' ? 20000 : 8000, ai: connect(link(k), used) })), rest, turned); return brainOf(line);
   }
+  const called = (ref) => { const k = state.keys.find((x) => x.ref === ref); return more(k).title || `API key ${place(ref)}`; };
   const place = (ref) => state.keys.findIndex((k) => k.ref === ref) + 1;
-  function turned(was, is) { if (is && ['day', 'credit', 'limit', 'key'].includes(rest.get(was)?.code)) toast(`API key ${place(was)} ${rest.get(was).until === Infinity ? 'doesn’t work any more' : 'is used up'}. Key ${place(is)} carries on`); draw(); }
+  function turned(was, is) { if (is && ['day', 'credit', 'limit', 'key'].includes(rest.get(was)?.code)) toast(`${called(was)} ${rest.get(was).until === Infinity ? 'doesn’t work any more' : 'is used up'}. ${called(is)} carries on`); draw(); }
   function use() { changed(brain()); draw(); }
   /** The list of a common service's models isn't kept in the Margin account, so it is asked for again. */
   async function whole() { for (const k of state.keys) { const m = more(k); if (PROVIDERS[k.id].common && !m.all?.length && (m.site ?? k.site ?? PROVIDERS[k.id].site)) { try { const l = link(k); l.site ??= k.site; learn(k.ref, { ...(await look(l, m.own, AbortSignal.timeout(20000))), ...(m.models && { models: m.models }) }); if (!m.models) use(); else draw(); } catch { /* the models it is known to have will do */ } } } }
@@ -95,6 +96,8 @@ export function account({ $, el, icon, store, toast, lecture, changed }) {
     if (sure !== k.ref) { sure = k.ref; draw(); return setTimeout(() => { if (sure === k.ref) { sure = ''; draw(); } }, 4000); }
     sure = ''; if (app) { if (!(await take(app.remove(k.ref)))) return; } else keep(state.keys.filter((x) => x.ref !== k.ref)); rest.delete(k.ref); learn(k.ref); joined = null; use(); cloud?.share();
   }
+  /** A name of the person's own, such as "Uni account". Without one, the key goes by its service. */
+  function rename(k, title) { naming = ''; const t = title.trim().slice(0, 40); if (t !== (more(k).title ?? '')) { learn(k.ref, { ...more(k), title: t || null }); cloud?.share(); } draw(); }
   async function up(k) { const list = [...state.keys], i = list.indexOf(k); if (i < 1) return; [list[i - 1], list[i]] = [list[i], list[i - 1]]; if (app) { if (!(await take(app.order(list.map((x) => x.ref))))) return; } else keep(list); use(); cloud?.share(); }
 
   /** The person's browser opens, they agree there, and the app hears back. */
@@ -114,13 +117,13 @@ export function account({ $, el, icon, store, toast, lecture, changed }) {
   async function leave(id) { joined = null; state = await app.signOut(id); toast(`${PLANS[id]} is disconnected.${state.kept ? ' To finish, also remove Margin in ChatGPT under Settings.' : ''}`); use(); }
 
   /** What goes into the person's Margin account: all keys in their order, on the website with the keys themselves. Null when they should stay in this tab. */
-  function portable() { if (fixed || (!app && !remember)) return null; return state.keys.map((k) => { const { site, name, models, own } = more(k); return { ...(app ? { ref: k.ref } : { key: k.key }), id: k.id, site, name, models, own }; }); }
+  function portable() { if (fixed || (!app && !remember)) return null; return state.keys.map((k) => { const { site, title, name, models, own } = more(k); return { ...(app ? { ref: k.ref } : { key: k.key }), id: k.id, site, title, name, models, own }; }); }
   /** The keys of the Margin account become the keys here. `merge`: keys that are only here stay as well. Says whether there were any. A login stays as it is. */
   function adopt({ list, state: next, facts, more: extra }, merge) {
     if (fixed) return false;
-    if (app) { state = next; for (const { ref, ...f } of facts) if (f.models) learn(ref, { ...f, own: f.own ?? null, site: state.keys.find((k) => k.ref === ref)?.site ?? PROVIDERS[state.keys.find((k) => k.ref === ref)?.id]?.site }); }
+    if (app) { state = next; for (const { ref, ...f } of facts) { const k = state.keys.find((x) => x.ref === ref); learn(ref, { ...more(k), title: f.title ?? null }); if (f.models) learn(ref, { ...f, own: f.own ?? null, site: state.keys.find((k) => k.ref === ref)?.site ?? PROVIDERS[state.keys.find((k) => k.ref === ref)?.id]?.site }); } }
     else {
-      const mine = state.keys, same = (a, b) => a.id === b.id && a.key === b.key, got = list.filter((k) => PROVIDERS[k?.id] && typeof k.key === 'string').map((k) => { const old = mine.find((m) => same(m, k)), ref = old?.ref ?? NEW(); if (k.models) learn(ref, { site: k.site, name: k.name, models: k.models, own: k.own ?? null }); return { ref, id: k.id, key: k.key, end: k.key.slice(-4) }; }), left = merge ? mine.filter((m) => !got.some((k) => same(m, k))) : [];
+      const mine = state.keys, same = (a, b) => a.id === b.id && a.key === b.key, got = list.filter((k) => PROVIDERS[k?.id] && typeof k.key === 'string').map((k) => { const old = mine.find((m) => same(m, k)), ref = old?.ref ?? NEW(); learn(ref, { ...more({ ref, id: k.id }), title: typeof k.title === 'string' ? k.title.slice(0, 40) : null }); if (k.models) learn(ref, { site: k.site, name: k.name, models: k.models, own: k.own ?? null }); return { ref, id: k.id, key: k.key, end: k.key.slice(-4) }; }), left = merge ? mine.filter((m) => !got.some((k) => same(m, k))) : [];
       extra = left.length > 0; remember = true; keep([...got, ...left]);
     }
     use(); whole(); return extra;
@@ -168,9 +171,12 @@ export function account({ $, el, icon, store, toast, lecture, changed }) {
     $('modelrow').hidden = true; if (fixed || way !== 'keys') return;
     const now = state.use === 'keys' && usable().length ? spare().ref : '', time = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const says = (k) => { const r = rest.get(k.ref); return r?.until > Date.now() ? (r.until === Infinity ? 'Doesn’t work any more' : `${r.code === 'busy' ? 'Busy' : 'Used up'}, next try at ${time(r.until)}`) : k.ref === now ? 'In use' : ''; };
+    const field = (k) => { let over = false; const end = (keep) => { if (over) return; over = true; f.remove(); rename(k, keep ? f.value : more(k).title ?? ''); }, f = el('input', { type: 'text', value: more(k).title ?? '', placeholder: label(k), maxLength: 40, autocomplete: 'off', ariaLabel: 'Name of this key', onblur: () => end(true) });
+      f.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(e.key === 'Enter'); $('mykeys').querySelectorAll('.name')[place(k.ref) - 1]?.focus(); } }); return f; };
     const tool = (what, label, go, props = {}) => el('button', { type: 'button', cls: 'icon', ariaLabel: label, title: label, disabled: Boolean(busy), on: go, ...props }, icon(what));
-    $('mykeys').hidden = !state.keys.length;
-    $('mykeys').replaceChildren(...state.keys.map((k, i) => { const s = says(k); return el('li', { cls: k.ref === now ? 'now' : '' }, el('i', { textContent: i + 1 }), el('div', {}, el('b', { textContent: label(k) }), el('small', { textContent: [k.end && k.end !== NO_KEY ? `…${k.end}` : '', s].filter(Boolean).join('  ') })),
+    $('mykeys').hidden = !state.keys.length; if (!state.keys.some((k) => k.ref === naming)) naming = '';
+    const typing = naming && $('mykeys').querySelector('input');   // what is being typed stays, whatever else changes
+    if (!typing) $('mykeys').replaceChildren(...state.keys.map((k, i) => { const s = says(k); return el('li', { cls: k.ref === now ? 'now' : '' }, el('i', { textContent: i + 1 }), el('div', {}, naming === k.ref ? field(k) : el('button', { type: 'button', cls: 'name', title: 'Rename', ariaLabel: `Rename key ${i + 1}, ${more(k).title || label(k)}`, on: () => { naming = k.ref; draw(); const f = $('mykeys').querySelector('input'); f.focus(); f.select(); } }, el('b', { textContent: more(k).title || label(k) }), icon('pen')), el('small', { textContent: [more(k).title ? label(k) : '', k.end && k.end !== NO_KEY ? `…${k.end}` : '', s].filter(Boolean).join('  ') })),
       state.keys.length > 1 ? tool('up', `Use key ${i + 1} earlier`, () => up(k), { disabled: Boolean(busy) || !i }) : null,
       sure === k.ref ? el('button', { type: 'button', cls: 'mini sure', textContent: 'Remove?', on: () => remove(k) }) : tool('trash', `Remove key ${i + 1}`, () => remove(k))); }));
     $('usekeys').hidden = !state.keys.length || state.use === 'keys';
@@ -197,7 +203,7 @@ export function account({ $, el, icon, store, toast, lecture, changed }) {
   }
   const show = () => { joined = null; error = ''; sure = ''; from = ''; way = state.use === 'openai' || (!state.use && !state.keys.length) ? 'openai' : 'keys'; $('account').showModal(); draw(); };
   $('youai').addEventListener('click', show);
-  $('account').addEventListener('close', () => { joined = null; $('aikey').value = ''; if (busy) { busy.abort(); busy = null; app?.cancel(); } });
+  $('account').addEventListener('close', () => { joined = null; naming = ''; $('aikey').value = ''; if (busy) { busy.abort(); busy = null; app?.cancel(); } });
   $('account').firstElementChild.addEventListener('submit', (e) => { if (e.submitter?.id !== 'joinai') return; e.preventDefault(); if (!busy && way === 'keys') join($('aikey').value.trim()); });
   // Enter in the key field adds the key, instead of pressing the dialog's Done.
   for (const f of ['aikey', 'aisite', 'aimodel']) $(f).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('joinai').click(); } });

@@ -32,7 +32,7 @@ export class Member {
   }
   /** `facts`: what the page knows of each key. The account gets them together with the keys, in their order. */
   async share(facts) {
-    const keys = this.accounts.data.list.map(({ ref, id, key, site }) => { const { name, models, own } = facts.find((f) => f.ref === ref) ?? {}; return { id, key, site, name, models, own }; });
+    const keys = this.accounts.data.list.map(({ ref, id, key, site }) => { const { title, name, models, own } = facts.find((f) => f.ref === ref) ?? {}; return { id, key, site, title, name, models, own }; });
     const { status, d } = await this.ask('PUT /ai', JSON.stringify({ ai: keys.length ? { keys } : null })); if (status !== 200) throw oops('down'); return d;
   }
 

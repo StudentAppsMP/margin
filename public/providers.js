@@ -219,25 +219,41 @@ export function connect(link, used, get = fetch, now = Date.now) {
 }
 
 /* ---------- several keys, one after the other ---------- */
-const REST = { busy: 90000, day: 3600000, credit: 3600000, limit: 3600000 };
+const HOUR = 3600000, REST = { busy: 90000, day: HOUR, credit: HOUR, limit: HOUR }, NOW = 30000, TRIES = 3;
 /**
- * Asks with the first key, and moves on to the next when that one can't answer. `list`: [{ ref, service, ai }] in their order. `rest` remembers which keys
- * are resting, and until when: { until, code }. A key is used again as soon as its rest is over. moved() is told when another key's turn has come.
+ * Asks with the first key, and moves on to the next at once when that one can't answer. `list`: [{ ref, service, patience, ai }] in their order.
+ * `patience`: how long to wait for the first word while there is another key. `rest` remembers which keys are resting, and until when: { until, code, times }.
+ * A key is used again as soon as its rest is over. moved() is told when another key's turn has come.
  */
 export function inOrder(list, rest, moved = () => {}, now = Date.now) {
   if (list.length === 1) return list[0].ai;
   const free = (k) => !(rest.get(k.ref)?.until > now()), turn = () => list.find(free) ?? list[0];
+  const tire = (k, code, time) => { const times = (rest.get(k.ref)?.times ?? 0) + 1; rest.set(k.ref, { code, times, until: now() + time }); };
+  /** One key's answer. If nothing comes for too long and another key could take over, this one is dropped. */
+  async function ask(k, more, what, signal, onText) {
+    const late = new AbortController(), stop = () => late.abort(); let slow = false; signal?.addEventListener('abort', stop); if (signal?.aborted) stop();
+    const timer = more ? setTimeout(() => { slow = true; stop(); }, k.patience ?? 8000) : 0;
+    try { return await k.ai.say(what, late.signal, (t) => { clearTimeout(timer); onText?.(t); }); }
+    catch (e) { throw slow && !signal?.aborted ? failure('down', k.ai.name) : e; }
+    finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
+  }
   return {
     get name() { return turn().ai.name; }, get turn() { return turn().ref; },
     async say(what, signal, onText) {
-      const start = turn().ref, skip = new Set(); let last = null;
-      for (const k of list) {
-        if (!free(k) || skip.has(k.service)) continue;
-        try { const text = await k.ai.say(what, signal, onText); rest.delete(k.ref); if (turn().ref !== start) moved(start, turn().ref); return text; }
-        catch (e) {
-          if (signal?.aborted || !e.code || e.code === 'declined') throw e;
-          // When it isn't the key's fault, another key of the same service wouldn't help.
-          last = e; if (['offline', 'odd', 'cut', 'down'].includes(e.code)) skip.add(k.service); else rest.set(k.ref, { code: e.code, until: REST[e.code] ? now() + REST[e.code] : Infinity });
+      const start = turn().ref, fails = {}, silent = []; let last = null;
+      const open = (k) => free(k) && !(fails[k.service] >= TRIES);
+      for (const [i, k] of list.entries()) {
+        if (!open(k)) continue;
+        try {
+          const text = await ask(k, list.slice(i + 1).some(open), what, signal, onText); rest.delete(k.ref);
+          // Keys that gave no answer while this one did are left alone for a moment, so that the next request doesn't wait for them again.
+          for (const s of silent) if (free(s)) tire(s, 'down', NOW * 2 ** Math.min(rest.get(s.ref)?.times ?? 0, 5));
+          if (turn().ref !== start) moved(start, turn().ref); return text;
+        } catch (e) {
+          if (signal?.aborted || !e.code || e.code === 'declined') throw e; last = e;
+          if (['offline', 'down'].includes(e.code)) { fails[k.service] = (fails[k.service] ?? 0) + 1; silent.push(k); }
+          else if (['odd', 'cut'].includes(e.code)) fails[k.service] = TRIES;   // not the key's fault, so another key of the same service wouldn't help
+          else tire(k, e.code, REST[e.code] ? Math.min(HOUR, REST[e.code] * 2 ** (rest.get(k.ref)?.times ?? 0)) : Infinity);
         }
       }
       const until = Math.min(...list.map((k) => (free(k) ? 0 : rest.get(k.ref).until))); moved(start, null);

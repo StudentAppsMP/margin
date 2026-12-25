@@ -69,7 +69,7 @@ export class Accounts {
     const good = list.filter((k) => place(k?.id, k?.site) && fine(k.key)), same = (a, b) => a.id === b.id && a.key === b.key, mine = this.data.list;
     const next = good.map((k) => mine.find((m) => same(m, k)) ?? { ref: ref(), id: k.id, key: k.key, ...(PROVIDERS[k.id].site ? {} : { site: place(k.id, k.site) }) }), rest = join ? mine.filter((m) => !good.some((k) => same(m, k))) : [];
     const state = await this.alter((d) => { d.list = [...next, ...rest]; if (d.use === 'keys' || !this.status().use) d.use = d.list.length ? 'keys' : null; });
-    return state.error ? state : { state, more: rest.length > 0, facts: good.map(({ name, models, own }, i) => ({ ref: next[i].ref, name, models, own })) };
+    return state.error ? state : { state, more: rest.length > 0, facts: good.map(({ title, name, models, own }, i) => ({ ref: next[i].ref, title, name, models, own })) };
   }
 
   /** `who`: one of the keys, or the service whose plan answers. `path`: what follows, such as /v1/messages. */

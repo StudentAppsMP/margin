@@ -103,7 +103,7 @@ async function detect() {
   choosePace(); renderAll();
 }
 /** Another AI answers from now on, or none. */
-function newBrain(brain) { realBrain = brain; if (pacer.blocked) pacer.blocked = null; choosePace(); renderInsight(); renderAnswer(); renderNotes(); renderChat(); }
+function newBrain(brain) { realBrain = brain; pacer.blocked = null; pacer.holdUntil = 0; proof.until = 0; choosePace(); renderInsight(); renderAnswer(); renderNotes(); renderChat(); }
 
 /* ---------- session ---------- */
 let still = 0;   // set when words stop coming: the speaker has paused
