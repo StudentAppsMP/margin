@@ -81,6 +81,8 @@ Pause a lecture to look at another one, then press **Go back to it**. A question
 
 Ask before you transcribe a lecture. Some universities and countries require permission.
 
+Everyone agrees to the [terms of service](https://studentappsmp.github.io/margin/terms.html) before using Margin. Their text is in `public/terms.html`. After a change that matters, raise `VERSION` in `public/agree.js`, and Margin asks everyone again.
+
 ## How it works
 
 | File | Job |
