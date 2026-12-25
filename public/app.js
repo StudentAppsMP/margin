@@ -5,6 +5,8 @@ import { PageSource, DictationSource, BrowserSource } from './sources.js';
 import { viewersClaude } from './brain.js';
 import { AppDownload } from './download.js';
 import { account } from './account.js';
+import { member } from './member.js';
+import { Shelf } from './shelf.js';
 import { Ear, LEAVES, distance, readAnswer } from './quick.js';
 import { norm } from './insights.js';
 import { STARTERS, passages, readChat } from './chat.js';
@@ -26,21 +28,7 @@ const UNDO = 8000;   // milliseconds in which a deletion can be taken back
 /** A short message. `act`: a button in it, such as Undo, with more time to press it. */
 const toast = (t, act) => { $('toast').replaceChildren(t, ...(act ? [el('button', { textContent: act.name, on: () => { $('toast').classList.remove('on'); act.go(); } })] : [])); $('toast').classList.toggle('acts', Boolean(act)); $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), act ? UNDO : 2600); };
 
-/** The recorded lectures, each under its own key, so that saving one doesn't rewrite the others. */
-const shelf = {
-  all: null,
-  /** Scripted lectures of an earlier version (demo) are left out. */
-  load() {
-    const old = store.get('lectures'); this.all = [];
-    if (Array.isArray(old)) { localStorage.removeItem('margin.lectures'); if (!old.every((l) => store.set(`l.${l.id}`, l))) { old.forEach((l) => localStorage.removeItem(`margin.l.${l.id}`)); store.set('lectures', old); this.all = old; return; } }
-    try { for (const k of Object.keys(localStorage)) if (k.startsWith('margin.l.')) { const l = store.get(k.slice(7)); if (l?.id && !l.demo) this.all.push(l); } } catch { /* storage is off: nothing is kept */ }
-    this.all.sort((a, b) => b.started - a.started);
-  },
-  list() { if (!this.all) this.load(); return this.all; },
-  put(l) { const all = this.list(), i = all.findIndex((x) => x.id === l.id); if (i < 0) { all.unshift(l); all.sort((a, b) => b.started - a.started); } else all[i] = l; return store.set(`l.${l.id}`, l); },
-  drop(id) { this.all = this.list().filter((l) => l.id !== id); try { localStorage.removeItem(`margin.l.${id}`); } catch { /* storage is off */ } },
-};
-addEventListener('storage', (e) => { if (e.key?.startsWith('margin.l.')) shelf.all = null; });   // another tab saved something
+const shelf = await new Shelf({ full: () => noRoom(), elsewhere: () => renderSaved() }).open();
 /** A lecture that tells the page where a correction changed its text. */
 const make = (saved) => Object.assign(new Lecture(saved), { changed: moved, words: () => ready, ordinary: (w) => Study.ordinary(w) !== false });
 
@@ -54,6 +42,7 @@ const lectures = () => shelf.list(), courseName = (id) => courses.find((c) => c.
 const busy = () => ['live', 'starting', 'paused', 'stopping'].includes(phase);
 const elapsed = () => lecture.seconds + (ranAt ? (performance.now() - ranAt) / 1000 : 0);
 
+let you;   // the connected AI
 const onClaude = Boolean(window.claude?.use);   // the page on claude.ai, where the visitor's own Claude answers
 let known = false, nagged = false;   // known: it has been looked up whether an AI is connected. nagged: the hint about that was closed
 
@@ -108,7 +97,6 @@ async function detect() {
         changed() { you.offer(get); $('getapp').querySelector('small').textContent = get.state === 'busy' ? get.label : ''; if (get.state === 'done') toast(get.system === 'win' ? 'Open the file. If Windows warns you, choose More info, then Run anyway' : 'Open the file and drag Margin to Applications'); if (get.state === 'failed') toast('The download stopped. Check your connection and try again'); } });
       you.offer(get); $('getapp').hidden = !get.system; $('getapp').onclick = () => get.start();
     }
-    you.load().finally(() => { known = true; renderNotes(); });
     choices = { page: await hasEngine() && {}, browser: spoken }; chooseEngine();
   }
   choosePace(); renderAll();
@@ -202,13 +190,16 @@ async function leave() { if (['live', 'starting', 'paused'].includes(phase)) { a
 let lock; async function keepAwake(on) { try { if (on) lock = await navigator.wakeLock?.request('screen'); else { await lock?.release(); lock = null; } } catch { /* not supported: nothing depends on it */ } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && phase === 'live') keepAwake(true); });
 
-/* ---------- saving: text only, in this browser ---------- */
-let saveT, full = false; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 800); };
+/* ---------- saving: text only, on this device, and in the person's Margin account if they have one ---------- */
+let saveT, full = false, cloud = null;   // cloud: the person's Margin account
+/** Never make room by deleting an older lecture. */
+function noRoom() { if (full) return; full = true; trouble = { title: 'This browser’s storage is full', body: 'This lecture isn’t being saved. Download a course, then delete lectures you no longer need here.' }; renderNotes(); }
+const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 800); };
 function save() {
   clearTimeout(saveT); if (!lecture.segments.length) return;
   const copy = JSON.parse(JSON.stringify({ ...lecture.toJSON(), seconds: elapsed() }));
   // Never make room by deleting an older lecture.
-  if (!shelf.put(copy) && !full) { full = true; trouble = { title: 'This browser’s storage is full', body: 'This lecture isn’t being saved. Download a course, then delete lectures you no longer need here.' }; renderNotes(); }
+  shelf.put(copy); cloud?.soon();
   store.set('open', parked?.id ?? (phase === 'done' ? null : lecture.id));
 }
 function open(id) {
@@ -239,6 +230,12 @@ function renderSaved() {
   $('course').value = phase === 'idle' ? here : lecture.course || '';
   renderHello(); renderList();
 }
+/** Something came in from another device, or the person signed out (`left`). What is on screen stays, unless it is what changed. */
+function fromAccount(left) {
+  courses = store.get('courses', []); if (here && !courses.some((c) => c.id === here)) { here = ''; store.set('here', ''); }
+  if (phase === 'done') { const l = lectures().find((x) => x.id === lecture.id); if (!l || left) fresh(); else if (!thinking && !turn && JSON.stringify(l) !== JSON.stringify({ ...lecture.toJSON(), seconds: elapsed() })) { lecture = make(structuredClone(l)); $('title').value = lecture.title; renderAll(); } }
+  renderSaved(); renderAbout(); renderNotes();
+}
 function renderHello() {
   const [hi, line] = HELLO[Looks.current] ?? ['', 'What are you learning today?'], h = new Date().getHours();
   $('greet').hidden = Boolean(here) || listing; $('greet').textContent = hi || (h < 5 ? 'Still up?' : h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.');
@@ -254,7 +251,7 @@ function renderList() {
   $('empty').querySelector('p').textContent = here ? 'What you record in this course is remembered, so later questions don’t repeat what’s been answered.' : 'Press Start listening when the professor begins. Every lecture is kept here with its notes, answers and transcript.';
   $('shelf').querySelector('h2').textContent = !words.length ? (here ? 'Lectures' : '') : found.length ? `${found.length} ${found.length === 1 ? 'lecture mentions' : 'lectures mention'} this` : 'No lecture mentions this';
   $('list').replaceChildren(...found.slice(0, 60).map((l) => {
-    const del = el('button', { cls: 'icon', ariaLabel: `Delete ${nameOf(l)}`, on: () => twice(del, 'Press again to delete this lecture', () => { shelf.drop(l.id); if (parked?.id === l.id) { parked = null; store.set('open', null); renderNotes(); } renderSaved(); }) }, icon('trash'));
+    const del = el('button', { cls: 'icon', ariaLabel: `Delete ${nameOf(l)}`, on: () => twice(del, 'Press again to delete this lecture', () => { shelf.drop(l.id); cloud?.gone('lecture', l.id); if (parked?.id === l.id) { parked = null; store.set('open', null); renderNotes(); } renderSaved(); }) }, icon('trash'));
     const about = [!here && courseName(l.course), l.description].filter(Boolean).join(': ');
     return el('div', {}, el('button', { cls: 'open', on: () => open(l.id) }, el('span', {}, el('b', { textContent: nameOf(l) }), about ? el('small', { textContent: about }) : null), el('time', { textContent: day(l.started) }), el('time', { textContent: parked?.id === l.id ? 'Paused' : clock(l.seconds) })), del);
   }));
@@ -266,7 +263,7 @@ $('namer').firstChild.addEventListener('submit', (e) => {
   e.preventDefault(); const name = $('cname').value.trim(); if (!name) return $('cname').focus();
   let { id, then } = naming;
   if (id) courses.find((c) => c.id === id).name = name; else { id = `c${Date.now()}`; courses.push({ id, name }); }
-  if (!store.set('courses', courses)) toast('This browser can’t save courses'); $('namer').close(); then?.(id); renderSaved();
+  if (!store.set('courses', courses)) toast('This browser can’t save courses'); cloud?.soon(); $('namer').close(); then?.(id); renderSaved();
 });
 
 /* ---------- drawing ---------- */
@@ -281,7 +278,7 @@ function render() {
   $('start').lastChild.textContent = phase === 'paused' ? 'Resume' : phase === 'done' ? 'New lecture' : 'Start listening'; $('transcript').querySelector('h2').textContent = phase === 'done' ? 'Transcript' : 'Live transcript';
   $('pause').disabled = phase !== 'live'; $('stop').disabled = !['live', 'paused', 'starting'].includes(phase);
   $('lang').disabled = Boolean(source); $('enginepick').disabled = (busy() && phase !== 'paused') || $('enginepick').options.length < 2; $('ask').disabled = !lecture.segments.length; $('wipe').hidden = !lecture.segments.some((s) => !s.cut);
-  $('privacy').textContent = `${source?.privacy ?? setup.privacy ?? 'Audio is not stored'}. Lectures are saved as text in this browser only.`; renderEngine();
+  $('privacy').textContent = `${source?.privacy ?? setup.privacy ?? 'Audio is not stored'}. Lectures are saved as text ${cloud?.on ? 'on this device and in your Margin account, in Frankfurt' : you?.app ? 'on this computer only' : 'in this browser only'}.`; renderEngine();
   $('enginehow').textContent = setup.how ?? '';
   const slow = setup.kind === 'dictation' && phase !== 'done'; $('slow').hidden = !slow; $('slow').firstChild.textContent = 'Claude dictation writes in phrases and stops when another app is in front.'; $('faster').hidden = !choices?.page || $('lang').value !== 'en' || phase === 'live';
   $('start').classList.toggle('wait', phase === 'starting'); renderAbout(); renderWait(); renderNotes(); renderTime(); renderAnswer();
@@ -784,7 +781,7 @@ function renderField() {
 function pickStudy(change) {
   const next = { ...study(), ...change }; if (change.program !== undefined && !Study.program(next.program)?.subjects.includes(next.subject)) next.subject = '';
   if (change.program !== undefined) store.set('program', next.program);
-  const c = courses.find((x) => x.id === (phase === 'idle' ? here : lecture.course)); if (c) { c.subject = next.subject; store.set('courses', courses); } else store.set('subject', next.subject);
+  const c = courses.find((x) => x.id === (phase === 'idle' ? here : lecture.course)); if (c) { c.subject = next.subject; store.set('courses', courses); } else store.set('subject', next.subject); cloud?.soon();
   if (phase !== 'idle') { Object.assign(lecture, next); save(); } renderField(); fillStudies();
 }
 function fillStudies() {
@@ -820,7 +817,7 @@ $('new').addEventListener('click', async () => { await goto(''); if (phase === '
 $('all').addEventListener('click', () => goto('', true));
 $('addcourse').addEventListener('click', () => nameCourse('', (id) => { if (!busy()) goto(id); })); $('cancel').addEventListener('click', () => $('namer').close());
 $('rename').addEventListener('click', () => nameCourse(here));
-$('remove').addEventListener('click', () => twice($('remove'), 'Press again to delete this course. Its lectures are kept.', () => { const id = here; courses = courses.filter((c) => c.id !== id); store.set('courses', courses); for (const l of lectures().filter((x) => x.course === id)) shelf.put({ ...l, course: '' }); if (parked?.course === id) parked.course = ''; goto(''); }));
+$('remove').addEventListener('click', () => twice($('remove'), 'Press again to delete this course. Its lectures are kept.', () => { const id = here; courses = courses.filter((c) => c.id !== id); store.set('courses', courses); cloud?.gone('course', id); for (const l of lectures().filter((x) => x.course === id)) shelf.put({ ...l, course: '' }); if (parked?.course === id) parked.course = ''; goto(''); }));
 $('course').addEventListener('change', () => { const put = (id) => { if (phase === 'idle') { here = id; store.set('here', id); } else { lecture.course = id; save(); } renderSaved(); }; const v = $('course').value; if (v === '+') { renderSaved(); nameCourse('', put); } else put(v); });
 function useEngine(kind) { store.set('captions', kind); store.set('asked', null); skipped.delete(kind); if (phase !== 'live') dropSource(); chooseEngine(); }
 $('enginepick').addEventListener('change', () => useEngine($('enginepick').value)); $('faster').addEventListener('click', () => useEngine('page'));
@@ -867,5 +864,10 @@ addEventListener('pagehide', save); addEventListener('beforeunload', (e) => { if
 const typed = store.get('draft'); if (typed && Date.now() - typed.at < 300000) lecture.title = $('title').value = typed.title;
 const id = store.get('open'), back = id && lectures().find((l) => l.id === id);
 if (back) { lecture = make(structuredClone(back)); phase = 'paused'; $('title').value = lecture.title; body.classList.add('folded'); }
-const you = account({ $, el, store, toast, lecture: () => lecture, changed: newBrain });
+you = account({ $, el, store, toast, lecture: () => lecture, changed: newBrain });
 drawLook(); renderAll(); detect();
+// On claude.ai a page can't reach Margin's server, so there are no Margin accounts there.
+if (!onClaude) {
+  const live = () => ['live', 'starting', 'stopping'].includes(phase);
+  you.load().catch(() => {}).then(() => { known = true; renderNotes(); cloud = member({ $, el, store, toast, shelf, ai: you, courses: { get: () => courses, set: (list) => { courses = list; store.set('courses', list); } }, listening: live, open: (id) => id === parked?.id || (busy() && id === lecture.id), news: fromAccount, moved: (from, to) => { if (here === from) here = to; for (const l of [lecture, parked]) if (l?.course === from) l.course = to; } }); you.cloud = cloud; render(); });
+}

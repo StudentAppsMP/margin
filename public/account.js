@@ -5,12 +5,14 @@ import { brainOf } from './brain.js';
 import { dress } from './pick.js';
 import { TASKS, Usage, add, dayOf, money, tokens } from './usage.js';
 
+/** What a Margin account may be told about an AI: which one, and how to ask it. */
+const ABOUT = (id, key, { site, name, models, own } = {}) => ({ id, ...(key && { key }), site, name, models, own });
 const NAMES = Object.keys(PROVIDERS), app = globalThis.marginApp ?? null;
 const PAGE = 'https://claude.ai/artifact/XYY9rxZcW5BVwSdK8amgfY';   // Margin on claude.ai, where a Claude subscription can be used
 
 /** `lecture`: hears about usage too. `changed`: another AI answers from now on. */
 export function account({ $, el, store, toast, lecture, changed }) {
-  const usage = new Usage(store); let fixed = null, state = { active: null, on: {} }, picking = false, way = 'login', busy = null, error = '', joined = null, offer = null;   // joined: the service that has just been connected. offer: the app for this computer, on the website.
+  const usage = new Usage(store); let fixed = null, state = { active: null, on: {} }, picking = false, way = 'login', busy = null, error = '', joined = null, offer = null, cloud = null;   // joined: the service that has just been connected. offer: the app for this computer, on the website.
   // The key: kept for next time, or only until the tab is closed.
   const session = { get() { try { return JSON.parse(sessionStorage.getItem('margin.keys')) ?? {}; } catch { return {}; } }, set(v) { try { sessionStorage.setItem('margin.keys', JSON.stringify(v)); } catch { /* it lasts until the page is reloaded */ } } };
   let keys = {}, from = '';   // from: the service the key is from, once it is known
@@ -60,7 +62,7 @@ export function account({ $, el, store, toast, lecture, changed }) {
         keys[id] = key; const keep = $('keepkey').checked, saved = store.get('keys', {}), short = session.get(); delete saved[id]; delete short[id]; (keep ? saved : short)[id] = key;
         store.set('keys', saved); session.set(short); state.on[id] = { by: 'key' };
       }
-      await choose(id); done(id, note);
+      await choose(id); done(id, note); cloud?.share();
     } catch (e) {
       if (mine.signal.aborted) return;
       error = e.code === 'key' ? `${name} didn’t accept this key. Check that it’s complete and still active, and that the service is right.` : e.code === 'offline' ? (app || PROVIDERS[id].site ? `Can’t reach ${name}. Check your connection and try again.` : `Can’t reach ${name}. Check the address. Some services also refuse requests from websites; those work in Margin’s app.`) : e.code === 'down' ? `${name} didn’t answer. Try again in a moment.` : e.message;
@@ -78,10 +80,24 @@ export function account({ $, el, store, toast, lecture, changed }) {
   }
   async function choose(id) { if (app) state = await app.choose(id); else { state.active = id; store.set('ai', id); } }
   async function leave(id) {
-    let left = ''; joined = null;
+    let left = ''; joined = null; const shared = portable()?.id === id;
     if (app) { state = await app.disconnect(id); if (state.kept) left = ' To finish, also remove Margin in ChatGPT under Settings.'; }
     else { delete keys[id]; const saved = store.get('keys', {}), short = session.get(); delete saved[id]; delete short[id]; store.set('keys', saved); session.set(short); delete state.on[id]; if (state.active === id) { state.active = null; store.set('ai', null); } }
-    toast(`${named(id)} is disconnected.${left}`); learn(id); use();
+    toast(`${named(id)} is disconnected.${left}`); learn(id); use(); if (shared) cloud?.share(true);
+  }
+
+  /** The active AI, if it can go with the person's Margin account: a key can, unless it should be forgotten. A login belongs to its computer. */
+  function portable() { const id = state.active; if (fixed || !id || state.on[id]?.by !== 'key' || (!app && !store.get('keys', {})[id])) return null; return ABOUT(id, app ? null : keys[id], more(id)); }
+  /** The Margin account has another AI now, or none (null). A login on this computer, and a key that is just being entered, stay. */
+  function adopt(facts) {
+    if (fixed || busy) return; const plan = state.active && state.on[state.active]?.by === 'plan';
+    if (!facts) { const p = portable(); if (!p) return; if (app) app.disconnect(p.id).then((s) => { state = s; learn(p.id); use(); }); else { const saved = store.get('keys', {}); delete saved[p.id]; delete keys[p.id]; store.set('keys', saved); delete state.on[p.id]; state.active = null; store.set('ai', null); learn(p.id); use(); } return; }
+    const id = facts.id; if (!PROVIDERS[id]) return; if (PROVIDERS[id].common) learn(id, { site: facts.site, name: facts.name, models: facts.models, own: facts.own ?? null, all: Object.values(facts.models ?? {}).filter((m, n, a) => a.indexOf(m) === n) });
+    if (app) { const was = state.active; state = facts.state; if (plan) app.choose(was).then((s) => { state = s; use(); }); }
+    else { keys[id] = facts.key; store.set('keys', { ...store.get('keys', {}), [id]: facts.key }); state.on[id] = { by: 'key' }; state.active = id; store.set('ai', id); }
+    picking = false; use();
+    // The full list of models isn't kept in the account, so it is asked for again.
+    if (PROVIDERS[id].common) connect(link(id)).models(AbortSignal.timeout(20000)).then((all) => { learn(id, { all: [...new Set([...(facts.own ? [facts.own] : []), ...all])].slice(0, 800) }); draw(); }, () => {});
   }
 
   /* ---------- drawing ---------- */
@@ -120,11 +136,11 @@ export function account({ $, el, store, toast, lecture, changed }) {
       card('Claude', ['Claude plans only work inside Claude, where Margin runs too, with its own list of lectures. Or use an API key here.'], el('div', { cls: 'two' }, el('a', { cls: 'go', href: PAGE, target: '_blank', rel: 'noreferrer', textContent: 'Open in Claude' }), button('Enter key', key('claude')))),
       card('Gemini', ['Connects with an API key. Google has free ones.'], button('Enter key', key('gemini'))), card('Groq', ['The fast service at groq.com, not xAI’s Grok. Connects with an API key; there are free ones.'], button('Enter key', key('groq'))), card('Any other AI', ['Mistral, DeepSeek, OpenRouter and more, with an API key.'], button('Enter key', key(''))));
     $('bylogin').textContent = app ? 'Log in' : 'Your account';
-    $('aikey').disabled = $('joinai').disabled = Boolean(busy); $('joinai').firstElementChild.nextElementSibling.textContent = busy ? 'Checking' : 'Connect'; $('joinai').classList.toggle('wait', Boolean(busy)); $('keep').hidden = Boolean(app);
+    $('aikey').disabled = $('joinai').disabled = Boolean(busy); $('joinai').firstElementChild.nextElementSibling.textContent = busy ? 'Checking' : 'Connect'; $('joinai').classList.toggle('wait', Boolean(busy)); $('keep').hidden = Boolean(app); $('keep').lastElementChild.textContent = cloud?.on ? 'Keep it connected in my Margin account' : 'Remember the key in this browser';
     $('aifrom').value = from; $('aifrom').disabled = Boolean(busy); $('own').hidden = from !== 'custom'; $('aikey').placeholder = from === 'custom' ? 'Paste your key, if it needs one' : 'Paste your key';
     const p = PROVIDERS[from], plans = { claude: 'Claude', openai: 'ChatGPT', grok: 'Grok' }[from];
     $('aihelp').replaceChildren(...(!p ? ['A key from any AI service works. Margin recognises many of them; otherwise choose the service.'] : from === 'custom' ? ['For every service that speaks the OpenAI format (“chat completions”). The address and the names of its models are in its documentation.'] : ['Get a key from ', out(p.keys, p.name), '.', ...(from === 'gemini' ? [' Google has free keys with a daily limit, and may use what’s sent with them to improve its products.'] : from === 'groq' ? [' Free keys have a small daily limit, which a long lecture can use up. Captions carry on either way.'] : plans ? [` It is billed separately from a ${plans} plan.`] : [])]));
-    $('others').replaceChildren(...NAMES.filter((id) => state.on[id] && id !== state.active).map((id) => el('button', { type: 'button', cls: 'mini', disabled: Boolean(busy), textContent: `Use ${named(id)}, already connected`, on: async () => { await choose(id); picking = false; error = ''; use(); } })));
+    $('others').replaceChildren(...NAMES.filter((id) => state.on[id] && id !== state.active).map((id) => el('button', { type: 'button', cls: 'mini', disabled: Boolean(busy), textContent: `Use ${named(id)}, already connected`, on: async () => { await choose(id); picking = false; error = ''; use(); cloud?.share(); } })));
   }
   function pick(w) { if (busy) return; way = w; error = ''; from = ''; $('aikey').value = ''; draw(); if (w === 'key') $('aikey').focus(); }
   function drawUsage() {
@@ -145,9 +161,9 @@ export function account({ $, el, store, toast, lecture, changed }) {
   $('aifrom').replaceChildren(el('option', { value: '', textContent: 'Choose' }), ...NAMES.map((id) => el('option', { value: id, textContent: PROVIDERS[id].name }))); dress($('aifrom')); dress($('modelpick'));
   $('aifrom').addEventListener('change', () => { from = $('aifrom').value; error = ''; draw(); if (from === 'custom') $('aisite').focus(); });
   $('aikey').addEventListener('input', () => { const key = $('aikey').value.trim(), id = NAMES.find((n) => PROVIDERS[n].looks?.test(key)); if (id && id !== from) { from = id; error = ''; draw(); } });
-  $('modelpick').addEventListener('change', () => { const id = active(), own = $('modelpick').value || null; learn(id, { own }); use(); toast(own ? `${own} answers from now on` : 'Margin chooses the model'); });
+  $('modelpick').addEventListener('change', () => { const id = active(), own = $('modelpick').value || null; learn(id, { own }); use(); cloud?.share(); toast(own ? `${own} answers from now on` : 'Margin chooses the model'); });
   $('bylogin').addEventListener('click', () => pick('login')); $('bykey').addEventListener('click', () => pick('key'));
   $('clearuse').addEventListener('click', () => { const old = usage.days(); usage.clear(); draw(); toast('Usage cleared', { name: 'Undo', go: () => { store.set('usage', old); draw(); } }); });
   drawButton();
-  return { load, show, used, app: Boolean(app), offer(o) { offer = o; draw(); }, /** claude.ai: the viewer's own Claude, or nothing. */ fix(ai) { fixed = { brain: ai ? brainOf(ai) : null }; if (ai) use(); else { fixed = null; changed(null); } }, get name() { const id = active(); return id ? named(id) : 'The AI'; } };
+  return { load, show, used, adopt, portable, carried: () => { const p = portable(); return p ? named(p.id) : ''; }, set cloud(c) { cloud = c; draw(); }, app: Boolean(app), offer(o) { offer = o; draw(); }, /** claude.ai: the viewer's own Claude, or nothing. */ fix(ai) { fixed = { brain: ai ? brainOf(ai) : null }; if (ai) use(); else { fixed = null; changed(null); } }, get name() { const id = active(); return id ? named(id) : 'The AI'; } };
 }

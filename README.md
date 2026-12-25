@@ -28,6 +28,12 @@ On the website the key is kept in your browser and sent only to the service it b
 
 The same place counts what has been used: this lecture, today, this month and in all, in tokens, by kind of work.
 
+## A Margin account
+
+**Sign in** asks for your email address and sends a code to it. The first time, this makes the account. Lectures then follow you to every device, and what you do offline is saved later.
+
+One AI can stay connected with the account. That works with an API key, which is stored encrypted. A login with ChatGPT or Grok belongs to its computer and stays there, and a Claude plan can't be connected to other programs. Untick **Keep it connected in my Margin account** to keep a key on one device.
+
 ## Asking Margin
 
 **Ask Margin** (or C) is a chat beside the notes. It knows this lecture's transcript, notes and answers, and says when something comes from general knowledge instead. Its answers can link to a moment in the lecture. The chat is saved with the lecture and is part of its download. The transcript above it stays small; press T or the corner button to see more of it.
@@ -68,7 +74,8 @@ Pause a lecture to look at another one, then press **Go back to it**. A question
 - **Transcript text** is sent to the AI you connected: the newest passages, a few before them, a running summary, and what earlier lectures in the same course already covered. What a service does with it is up to its terms; Google may use what is sent with a free key to improve its products.
 - **The speech model** of the website is downloaded from Hugging Face on the first visit and then kept in the browser.
 - **Deleted parts** of a transcript leave this browser's storage at once and are not sent to the AI again. What was already sent can't be called back.
-- **Finished lectures** are saved as text in your browser only. Delete them from the course page.
+- **Without a Margin account**, lectures are saved as text in this browser or app only. Delete them from the course page.
+- **With a Margin account**, lectures, courses, notes and answers are also stored in a database in Frankfurt, where only your account can reach them. What you delete on one device is deleted on all. **Delete account** removes everything.
 
 Ask before you transcribe a lecture. Some universities and countries require permission.
 
@@ -80,6 +87,9 @@ Ask before you transcribe a lecture. Some universities and countries require per
 | `public/download.js` | Downloads the app for the visitor's computer from the `downloads` branch |
 | `app/grok.js` | Grok on the person's plan, through Grok Build |
 | `public/providers.js` | Talking to Claude, OpenAI, Gemini and Grok: requests, prices, errors |
+| `public/shelf.js` | Lectures on this device |
+| `public/sync.js`, `public/member.js`, `app/member.js` | The Margin account: sign-in, and keeping devices alike |
+| `cloud/` | The service behind accounts, and its database |
 | `public/account.js`, `public/usage.js` | Connecting an AI, and counting what it used |
 | `public/brain.js` | What the AI is asked to do, whichever one it is |
 | `app/` | The Mac and Windows app: window, encrypted keys, sign-in with ChatGPT |

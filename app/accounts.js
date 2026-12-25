@@ -15,7 +15,7 @@ const answer = (status, code) => new Response(JSON.stringify({ error: { code } }
 
 /** `lock`: { encrypt(text) gives a Buffer, decrypt(Buffer) gives the text }, both later. Call open() first. */
 export class Accounts {
-  constructor({ file, lock, get = fetch }) { Object.assign(this, { file, lock, get }); this.data = { keys: {}, active: null }; this.saved = Promise.resolve(); this.box = { get: () => this.data.chatgpt, set: (v) => { this.data.chatgpt = v; return this.write(); } }; }
+  constructor({ file, lock, get = fetch }) { Object.assign(this, { file, lock, get }); this.data = { keys: {}, active: null }; this.saved = Promise.resolve(); this.member = { get: () => this.data.member, set: (v) => { this.data.member = v; return this.write(); } }; this.box = { get: () => this.data.chatgpt, set: (v) => { this.data.chatgpt = v; return this.write(); } }; }
   async open() { try { if (existsSync(this.file)) this.data = JSON.parse(await this.lock.decrypt(await readFile(this.file))); } catch { /* from another computer or user: it can't be opened, so start anew */ } return this; }
   /** One after the other, and beside the old file first, so that a crash never leaves half a file. */
   write() {
@@ -46,6 +46,12 @@ export class Accounts {
     try { await (id === 'grok' ? this.grok : this.chatgpt).signIn(); } catch (e) { return { error: ['denied', 'cancelled', 'timeout', 'install'].includes(e.code) ? e.code : 'down' }; }
     if (id === 'grok') this.data.grok = true; delete this.data.keys[id]; return this.settle(id);
   }
+  /** A key from the person's Margin account, where it was tried out before. It goes only to its own service. */
+  async keep(id, key, at) {
+    const p = PROVIDERS[id], site = p?.site ?? (typeof at === 'string' ? address(at) : null); if (!p || !site || typeof key !== 'string' || !/^[!-~]{1,400}$/.test(key)) return { error: 'key' };
+    if (!p.site) this.data.site = site; this.data.keys[id] = key; return this.settle(id);
+  }
+  siteOf(id) { return PROVIDERS[id]?.site ? undefined : this.data.site; }
   async settle(id) { try { return await this.choose(id); } catch { delete this.data.keys[id]; if (id === 'openai') this.chatgpt?.forget(); if (id === 'grok') this.data.grok = false; this.data.active = null; return { error: 'keep' }; } }
   async choose(id) { if (PROVIDERS[id]) { this.data.active = id; await this.write(); } return this.status(); }
   async disconnect(id) {

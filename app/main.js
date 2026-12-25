@@ -7,12 +7,13 @@ import { headers } from '../scripts/headers.js';
 import { Accounts } from './accounts.js';
 import { ChatGPT } from './chatgpt.js';
 import { Grok } from './grok.js';
+import { Member } from './member.js';
 
 const HOME = 'margin://app/', root = join(fileURLToPath(new URL('..', import.meta.url)), 'public'), mac = process.platform === 'darwin', HEADERS = headers(null);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm' };
 app.setName('Margin'); app.setAppUserModelId('app.margin.companion');
 protocol.registerSchemesAsPrivileged([{ scheme: 'margin', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
-let win = null, accounts;
+let win = null, accounts, member;
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
 
@@ -20,6 +21,7 @@ const ours = (url) => { try { return new URL(url).origin === new URL(HOME).origi
 async function serve(request) {
   const url = new URL(request.url), path = decodeURIComponent(url.pathname), to = /^\/relay\/(\w+)(\/.*)$/.exec(path);
   if (url.host !== 'app') return new Response(null, { status: 404 });
+  if (to?.[1] === 'margin') return member.relay(to[2], request);
   if (to) return accounts.relay(to[1], to[2], url.search, request);
   const file = normalize(join(root, path === '/' ? 'index.html' : path)), type = TYPES[extname(file)];
   if (!file.startsWith(root + sep) || !type) return new Response(null, { status: 404 });
@@ -49,10 +51,12 @@ app.whenReady().then(async () => {
   accounts = new Accounts({ file: join(app.getPath('userData'), 'accounts'), get: (url, o) => net.fetch(url, { ...o, credentials: 'omit' }), lock: { encrypt: (t) => safeStorage.encryptStringAsync(t), decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result } });
   await accounts.open(); accounts.chatgpt = new ChatGPT({ box: accounts.box, browse: (url) => shell.openExternal(url), get: accounts.get });
   accounts.grok = new Grok({ dir: join(app.getPath('userData'), 'grok') });
+  member = new Member({ box: accounts.member, accounts, browse: (url) => shell.openExternal(url), get: accounts.get });
   protocol.handle('margin', serve); permissions();
   const on = (name, f) => ipcMain.handle(`margin:${name}`, (e, ...a) => { if (!ours(e.senderFrame?.url ?? '')) throw new Error('Not allowed'); return f(...a); });
   on('status', () => accounts.status()); on('connect', (id, key, at) => accounts.connect(id, key, at)); on('choose', (id) => accounts.choose(id)); on('disconnect', (id) => accounts.disconnect(id));
-  on('signIn', async (id) => { const r = await accounts.signIn(id === 'grok' ? 'grok' : 'openai'); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return r; }); on('cancel', () => { accounts.chatgpt.cancel(); accounts.grok.cancel(); });
+  on('signIn', async (id) => { const r = await accounts.signIn(id === 'grok' ? 'grok' : 'openai'); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return r; }); on('cancel', () => { accounts.chatgpt.cancel(); accounts.grok.cancel(); member.cancel(); });
+  on('adopt', () => member.adopt()); on('share', (facts) => member.share(facts)); on('google', async () => { const r = await member.google(); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return r; });
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }] }, { role: 'windowMenu' }]) : null);
   open(); app.on('activate', () => { if (!win) open(); });
 });

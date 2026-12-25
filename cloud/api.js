@@ -34,7 +34,7 @@ async function admit(p) { const token = random(); await sql(['insert into margin
 /** Google is offered once Margin's own Google client has been entered at Neon. The one Neon lends out is for trying things only. */
 let ways = null;
 async function google() {
-  if (!ways || Date.now() - ways.at > 300000) ways = { at: Date.now(), on: (await sql(['select social_providers as s from neon_auth.project_config limit 1']))[0]?.s?.some?.((p) => p.id === 'google' && p.type !== 'shared' && !p.isShared && Boolean(p.clientId ?? p.client_id)) ?? false };
+  if (!ways || Date.now() - ways.at > 300000) ways = { at: Date.now(), on: (await sql(['select social_providers as s from neon_auth.project_config limit 1']))[0]?.s?.some?.((p) => p.id === 'google' && p.type !== 'shared' && !p.isShared) ?? false };
   return ways.on;
 }
 
