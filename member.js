@@ -30,18 +30,19 @@ export function member({ $, el, store, toast, shelf, courses, open, listening, a
   addEventListener('online', now); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - quiet > 20000) { quiet = Date.now(); now(); } else if (document.hidden) now(); });
   setInterval(() => { if (!document.hidden && !wait) now(); }, 120000);
 
-  /* ---------- the one AI that goes with the account ---------- */
-  /** `at`: when the account's AI last changed. The key only travels when it did. */
+  /* ---------- the API keys that go with the account ---------- */
+  /** `at`: when the account's keys last changed. They only travel when they did. */
   async function carry(at) {
     const mine = store.get('aiat', 0); if (at === mine) return;
-    if (!at) return share();
-    const facts = app ? await app.adopt() : (await call('/ai')).ai; if (!me || facts?.error) return;
-    ai.adopt(facts); store.set('aiat', at);
+    if (!at) return ai.portable()?.length ? share() : undefined;
+    // The first time, the keys that were only here join the ones in the account.
+    const got = app ? await app.adopt(!mine) : { list: await call('/ai').then(({ ai: a }) => (a ? a.keys ?? [a] : [])) }; if (!me || got?.error) return;
+    const more = ai.adopt(got, !mine); store.set('aiat', at); if (more) await share();
   }
-  /** Another AI was connected here, or none is any more. An AI that is used through a login can't move to another device. */
+  /** The keys here have changed. A login can't move to another device, and keys that this browser shouldn't keep stay here. `none`: take them out of the account. */
   async function share(none) {
-    if (!me) return; const facts = none ? null : ai.portable(); if (!none && !facts) return;
-    try { store.set('aiat', (app && facts ? await app.share(facts) : await call('/ai', { ai: facts }, 'PUT')).at); } catch { /* it still works here */ } draw();
+    const keys = none ? [] : ai.portable(); if (!me || !keys) return;
+    try { store.set('aiat', (app ? await app.share(keys) : await call('/ai', { ai: keys.length ? { keys } : null }, 'PUT')).at); } catch { /* it still works here */ } draw();
   }
 
   /* ---------- signing in and out ---------- */
@@ -71,7 +72,7 @@ export function member({ $, el, store, toast, shelf, courses, open, listening, a
   const out = () => attempt(async () => {
     if (listening()) throw oops('live'); let left = true; try { await sync.run(); left = sync.waiting() > 0; } catch { /* not saved */ }
     if (left) throw oops('unsaved');
-    await call('/out', {}).catch((e) => { if (e.code === 'offline') throw e; }); sync.clear(); if (store.get('aiat')) ai.adopt(null); for (const k of ['member', 'owner', 'aiat']) store.set(k, null); me = null; note = 'Signed out. Your lectures are in your account.'; news(true);
+    await call('/out', {}).catch((e) => { if (e.code === 'offline') throw e; }); sync.clear(); if (store.get('aiat')) await ai.forget(); for (const k of ['member', 'owner', 'aiat']) store.set(k, null); me = null; note = 'Signed out. Your lectures are in your account.'; news(true);
   });
   Object.assign(SAY, { live: 'Stop the lecture first.', unsaved: 'Not everything is saved yet. Connect to the internet, then sign out.' });
   const erase = () => attempt(async () => { await call('/me', undefined, 'DELETE'); store.set('synced', null); for (const k of ['member', 'owner', 'aiat']) store.set(k, null); me = null; note = 'Your account is deleted. What was on this device is still here.'; });
@@ -85,7 +86,7 @@ export function member({ $, el, store, toast, shelf, courses, open, listening, a
     $('mlead').textContent = step === 'code' ? `We sent a code to ${email}. It comes from auth@mail.myneon.app, so look in your spam folder too.` : 'Sign in to save your lectures, notes and answers in your account. The first time, this makes the account.';
     for (const id of ['mgoogle', 'mnext', 'mdone', 'magain', 'mout', 'mdelete', 'memail', 'mcode']) $(id).disabled = busy; for (const id of ['mnext', 'mdone']) $(id).classList.toggle('wait', busy);
     $('mclose').textContent = me ? 'Done' : 'Not now'; $('mclose').className = me ? 'go' : 'mini'; $('mmsg').textContent = error; $('mnote').textContent = note; $('mnote').hidden = !note;
-    if (me) { const n = shelf.list().length, name = ai.carried(); $('mwho').textContent = me.email; $('mstate').textContent = `${status()}${state === 'idle' ? `: ${n} ${n === 1 ? 'lecture' : 'lectures'}` : ''}`; $('mai').textContent = name ? `${name} is connected on every device where you sign in.` : 'Connect an AI with an API key, and it stays connected on every device where you sign in. A login with ChatGPT or Grok stays on its computer.'; }
+    if (me) { const n = shelf.list().length, kept = ai.portable()?.length ?? 0; $('mwho').textContent = me.email; $('mstate').textContent = `${status()}${state === 'idle' ? `: ${n} ${n === 1 ? 'lecture' : 'lectures'}` : ''}`; $('mai').textContent = kept ? `${kept === 1 ? 'Your API key is' : `Your ${kept} API keys are`} connected on every device where you sign in.` : 'API keys you add stay connected on every device where you sign in. A login with ChatGPT or Grok stays on its computer.'; }
   }
   function show() { note = ''; error = ''; step = 'start'; if (!$('member').open) $('member').showModal(); draw(); if (!me) call('/ways').then((w) => { google = w.google; draw(); }, () => {}); if (!me && matchMedia('(hover:hover)').matches) $('memail').focus(); else now(); }
   $('you').addEventListener('click', show); $('mgoogle').addEventListener('click', byGoogle); $('magain').addEventListener('click', send); $('mother').addEventListener('click', () => { step = 'start'; error = ''; draw(); $('memail').focus(); });

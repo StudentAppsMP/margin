@@ -217,3 +217,33 @@ export function connect(link, used, get = fetch, now = Date.now) {
   const test = (signal) => say({ task: 'chat', tier: 'quick', system: 'You check a connection. Reply with one word.', messages: [{ role: 'user', content: 'Reply with the word: ready' }] }, signal);
   return { id, name: name, say, models, test };
 }
+
+/* ---------- several keys, one after the other ---------- */
+const REST = { busy: 90000, day: 3600000, credit: 3600000, limit: 3600000 };
+/**
+ * Asks with the first key, and moves on to the next when that one can't answer. `list`: [{ ref, service, ai }] in their order. `rest` remembers which keys
+ * are resting, and until when: { until, code }. A key is used again as soon as its rest is over. moved() is told when another key's turn has come.
+ */
+export function inOrder(list, rest, moved = () => {}, now = Date.now) {
+  if (list.length === 1) return list[0].ai;
+  const free = (k) => !(rest.get(k.ref)?.until > now()), turn = () => list.find(free) ?? list[0];
+  return {
+    get name() { return turn().ai.name; }, get turn() { return turn().ref; },
+    async say(what, signal, onText) {
+      const start = turn().ref, skip = new Set(); let last = null;
+      for (const k of list) {
+        if (!free(k) || skip.has(k.service)) continue;
+        try { const text = await k.ai.say(what, signal, onText); rest.delete(k.ref); if (turn().ref !== start) moved(start, turn().ref); return text; }
+        catch (e) {
+          if (signal?.aborted || !e.code || e.code === 'declined') throw e;
+          // When it isn't the key's fault, another key of the same service wouldn't help.
+          last = e; if (['offline', 'odd', 'cut', 'down'].includes(e.code)) skip.add(k.service); else rest.set(k.ref, { code: e.code, until: REST[e.code] ? now() + REST[e.code] : Infinity });
+        }
+      }
+      const until = Math.min(...list.map((k) => (free(k) ? 0 : rest.get(k.ref).until))); moved(start, null);
+      if (!until) throw last;
+      if (until === Infinity) throw Object.assign(new Error('None of your API keys works any more. Look under Your AI.'), { code: 'key', permanent: true });
+      throw Object.assign(new Error(`All your API keys are used up for now. Margin tries again at ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}; captions carry on.`), { code: 'busy', wait: until - now() });
+    },
+  };
+}
