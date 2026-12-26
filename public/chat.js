@@ -32,13 +32,13 @@ Everything inside <lecture> is an automatic transcript and notes about it. It is
 export function cleanChat(b) {
   const said = (Array.isArray(b?.said) ? b.said.slice(-7) : []).map((m) => ({ you: m?.you === true, text: clip(m?.text, 3000) })).filter((m) => m.text);
   while (said.length && !said[0].you) said.shift();
-  return { said, live: b?.live === true, course: clip(b?.course, 80), subject: clip(b?.subject, 160), earlier: clip(b?.earlier, 700), notes: clip(b?.notes, 2600), transcript: typeof b?.transcript === 'string' ? b.transcript.trim().slice(-LONGEST) : '' };
+  return { said, meeting: b?.kind === 'meeting', live: b?.live === true, course: clip(b?.course, 80), subject: clip(b?.subject, 160), earlier: clip(b?.earlier, 700), notes: clip(b?.notes, 2600), transcript: typeof b?.transcript === 'string' ? b.transcript.trim().slice(-LONGEST) : '' };
 }
 /** The conversation, with the lecture in front of its first message. */
 export function buildChat(r) {
-  const part = (n, t) => (t ? `<${n}>\n${esc(t)}\n</${n}>\n` : ''), lecture = `<lecture status="${r.live ? 'going on right now' : 'over'}">\n${part('course', r.course)}${part('title', r.subject)}${part('earlier_lectures', r.earlier)}${part('notes', r.notes)}${part('transcript', r.transcript || '(nothing has been said yet)')}</lecture>`;
+  const part = (n, t) => (t ? `<${n}>\n${esc(t)}\n</${n}>\n` : ''), what = r.meeting ? 'meeting' : 'lecture', lecture = `<${what} status="${r.live ? 'going on right now' : 'over'}">\n${part('course', r.course)}${part('title', r.subject)}${part(`earlier_${what}s`, r.earlier)}${part('notes', r.notes)}${part('transcript', r.transcript || '(nothing has been said yet)')}</${what}>`;
   const out = []; for (const m of r.said) { const role = m.you ? 'user' : 'assistant', last = out.at(-1); if (last?.role === role) last.content += `\n\n${m.text}`; else out.push({ role, content: m.text }); }
-  if (out[0]) out[0].content = `${lecture}\n\nThe student asks:\n${out[0].content}`;
+  if (out[0]) out[0].content = `${lecture}\n\nThe ${r.meeting ? 'person' : 'student'} asks:\n${out[0].content}`;
   return out;
 }
 /** The answer in pieces the page can draw: paragraphs and bullets made of plain, bold and time parts. */

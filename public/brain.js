@@ -2,12 +2,14 @@
 import { INSTRUCTIONS, SHAPE, buildInput, checkInsight, cleanRequest, readDraft, readJson } from './insights.js';
 import { CHAT, buildChat, cleanChat } from './chat.js';
 import { ANSWER, PROOF, buildProof, buildQuestion, cleanProof, cleanQuestion, readProof } from './quick.js';
+import { MEETING_CHAT, MEETING_PROOF, MINUTES, MINUTES_SHAPE, buildMinutes, checkMinutes, cleanMeeting } from './meeting.js';
 import { guess } from './usage.js';
 
 const fail = (code, message, extra) => Object.assign(new Error(message), { code, ...extra });
 /** Shows the notes while they are being written, a few times a second. */
-const drafts = (req, onDraft) => { let at = 0; return (text) => { const now = performance.now(); if (!onDraft || now - at < 180) return; at = now; const raw = readDraft(text); if (raw?.explanation) onDraft(checkInsight(raw, req)); }; };
+const drafts = (req, onDraft, check) => { let at = 0; return (text) => { const now = performance.now(); if (!onDraft || now - at < 180) return; at = now; const raw = readDraft(text); if (raw?.explanation) onDraft(check(raw, req)); }; };
 const NOTES = `${INSTRUCTIONS}\n\nReply with only this JSON shape, its fields in this order:\n${SHAPE}`;
+const MEETING = `${MINUTES}\n\nReply with only this JSON shape, its fields in this order:\n${MINUTES_SHAPE}`;
 const one = (content) => [{ role: 'user', content }];
 
 /** `ai`: { name, say({ task, tier, system, messages }, signal, onText) }. */
@@ -17,13 +19,14 @@ export function brainOf(ai) {
   return {
     name: ai.name,
     notes: async (body, signal, onDraft) => {
-      const req = cleanRequest(body), text = await say('notes', NOTES, one(buildInput(req)), signal, drafts(req, onDraft));
+      const m = body?.kind === 'meeting', req = (m ? cleanMeeting : cleanRequest)(body), check = m ? checkMinutes : checkInsight;
+      const text = await say('notes', m ? MEETING : NOTES, one((m ? buildMinutes : buildInput)(req)), signal, drafts(req, onDraft, check));
       let raw; try { raw = readJson(text); } catch { throw fail('unreadable', `${ai.name} didn’t answer. Trying again shortly; captions carry on.`); }
-      return checkInsight(raw, req);
+      return check(raw, req);
     },
     answer: (body, signal, onText) => say('answer', ANSWER, one(buildQuestion(cleanQuestion(body))), signal, onText),
-    chat: (body, signal, onText) => say('chat', CHAT, buildChat(cleanChat(body)), signal, onText),
-    proof: async (body, signal) => readProof(await say('proof', PROOF, one(buildProof(cleanProof(body))), signal)),
+    chat: (body, signal, onText) => say('chat', body?.kind === 'meeting' ? MEETING_CHAT : CHAT, buildChat(cleanChat(body)), signal, onText),
+    proof: async (body, signal) => readProof(await say('proof', body?.kind === 'meeting' ? MEETING_PROOF : PROOF, one(buildProof(cleanProof(body))), signal)),
   };
 }
 

@@ -36,6 +36,12 @@ The same place counts what has been used: this lecture, today, this month and in
 
 Your API keys can stay connected with the account, in their order; they are stored encrypted. A login with ChatGPT or Grok belongs to its computer and stays there, and a Claude plan can't be connected to other programs. Switch off **Keep my keys in my Margin account** to keep them in one browser tab.
 
+## Meetings
+
+Choose **Meeting** on the start page, or press M. Margin then writes minutes instead of lecture notes: each agenda point with its time, and beside them what is **to do** (who, and by when), what was **decided**, and what is **still open**. There are no suggested questions and no instant answers. Tick off a task, or take out an item that is wrong; it doesn't come back. **Copy** gives the outcome as text for an email, **Download** the whole meeting as Markdown.
+
+The transcript doesn't know who is speaking. A name or a date stands beside a task only if it was said aloud. Get everyone's agreement before you start.
+
 ## Asking Margin
 
 **Ask Margin** (or C) is a chat beside the notes. It knows this lecture's transcript, notes and answers, and says when something comes from general knowledge instead. Its answers can link to a moment in the lecture. The chat is saved with the lecture and is part of its download. The transcript above it stays small; press T or the corner button to see more of it.
@@ -102,6 +108,7 @@ Everyone agrees to the [terms of service](https://studentappsmp.github.io/margin
 | `words/luiss.md` | The programs, their subjects and the words of each. Edit it, then run `npm run words` |
 | `public/terms.js`, `public/study.js` | Finding those words when they were misheard, and the choice of program and subject |
 | `public/cut.js` | Deleting from a transcript, and from the notes what rests on it |
+| `public/meeting.js` | Meetings: the prompts, the checks, to-dos, decisions and open points |
 | `public/lecture.js` | Transcript, questions, and when to ask the AI |
 | `public/full.js` | Filling the whole screen (F) |
 | `public/chat.js` | What the chat sends to the AI, and how its answer is read |
