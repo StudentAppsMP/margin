@@ -1,7 +1,7 @@
 // Downloads Margin's app for this computer. The files lie in parts on the project's `downloads` branch, because GitHub takes no file over 100 MB; here they become one file again.
 const AT = 'https://raw.githubusercontent.com/StudentAppsMP/margin/downloads/';
 /** The Android app, in one file. GitHub builds it (.github/workflows/android.yml). */
-export const APK = 'https://github.com/StudentAppsMP/margin/releases/download/android/Margin.apk';
+export const APK = `${AT}android/Margin.apk`;
 /** Which system this is: 'win', 'mac', 'android', 'ios', or null for everything else. */
 export const systemOf = (n) => (/Android/.test(n.userAgent) ? 'android' : /iPhone|iPad/.test(n.userAgent) || (/Mac/.test(n.userAgent) && n.maxTouchPoints > 1) ? 'ios' : /Mobile/.test(n.userAgent) ? null : /Windows/.test(n.userAgent) ? 'win' : /Mac/.test(n.userAgent) ? 'mac' : null);
 /** Which file fits. Macs since 2020 have Apple's own chip, so that is the guess when the browser doesn't say. */

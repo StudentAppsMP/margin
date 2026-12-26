@@ -159,7 +159,7 @@ npm run android            # dist/Margin.apk. Needs ANDROID_HOME and Java 17 or 
 npm run android -- --test  # one that `node test/android.js` can try on a connected phone or an emulator
 ```
 
-Every push to `main` that changes the app builds it on GitHub, tries it on an emulated phone, and leaves the unsigned build in the release `android-build`. Sign that one and put it into the release `android` as `Margin.apk`, which is where the website's button leads. Every version must be signed with the same key, or phones refuse the update. The key is not in this repository: lose it, and everyone has to uninstall before they can update.
+Every push to `main` that changes the app builds it on GitHub, tries it on an emulated phone, and leaves the unsigned build on the branch `android-build`. Sign that one and put it on the branch `downloads` as `android/Margin.apk`, which is where the website's button leads. Every version must be signed with the same key, or phones refuse the update. The key is not in this repository: lose it, and everyone has to uninstall before they can update.
 
 ## Credits
 
