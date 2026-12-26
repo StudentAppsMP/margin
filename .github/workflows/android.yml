@@ -1,0 +1,47 @@
+# Builds the Android app and tries it on an emulated phone, for every change that is part of the app.
+name: Android
+on:
+  push:
+    branches: [main, android-try]
+    paths: ['public/**', 'app/**', 'android/**', 'scripts/**', 'test/android.js', 'package.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm test
+      - run: npm run page-engine
+      - run: npm run android -- --test
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq espeak-ng
+          espeak-ng -v en-us -s 145 -w speech.wav "Today we look at supply and demand. When the price of a good rises, people usually buy less of it. The demand curve slopes downwards, and the supply curve slopes upwards. Where the two curves meet, the market is in equilibrium."
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: node test/android.js dist/Margin-test.apk speech.wav
+      # The app is signed outside GitHub, so what comes out here can't be installed yet (see README). It waits with the pictures in a release of its own.
+      - run: MARGIN_UNSIGNED=1 npm run android && cd dist && zip -qr shots.zip shots
+        if: ${{ !cancelled() }}
+        env: { MARGIN_BUILD: '${{ github.run_number }}' }
+      - run: |
+          gh release view android-build >/dev/null 2>&1 || gh release create android-build --prerelease --title "Android builds, not for installing" --notes "Unsigned builds and test pictures. To get the app, use the website."
+          gh release upload android-build dist/Margin-unsigned.apk dist/shots.zip --clobber
+        if: ${{ !cancelled() }}
+        env: { GH_TOKEN: '${{ github.token }}' }

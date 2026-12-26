@@ -8,6 +8,8 @@
 <meta name="description" content="Live captions, instant answers and plain explanations, while the lecture is still going.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Margin">
 <link rel="apple-touch-icon" href="icon-touch.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b2621">
@@ -103,7 +105,7 @@
   <section class="wpart"><h2>Meetings, too</h2><p class="wlead wlong">Choose Meeting on the start page, and Margin keeps minutes instead: what was decided, who does what, and which points are still open.</p></section>
   <section class="wpart"><h2>Which AI writes the notes</h2><p class="wlead">Yours. Margin has no subscription of its own.</p><table><thead><tr><th scope="col">You have</th><th scope="col">What you get</th><th scope="col">Where</th></tr></thead><tbody>
     <tr><th scope="row">No AI account</th><td>The live transcript</td><td>Website and app</td></tr>
-    <tr><th scope="row">A ChatGPT plan</th><td>Everything, with your plan’s login</td><td>Windows and Mac app</td></tr>
+    <tr><th scope="row">A ChatGPT plan</th><td>Everything, with your plan’s login</td><td>Android, Windows and Mac app</td></tr>
     <tr><th scope="row">A Claude plan</th><td>Everything, inside Claude</td><td>claude.ai</td></tr>
     <tr><th scope="row">An API key from any service</th><td>Everything. Several keys take turns</td><td>Website and app</td></tr>
   </tbody></table></section>
@@ -209,6 +211,10 @@
   <fieldset id="sizes"><legend>Text size</legend></fieldset>
   <p id="privacy"></p><p class="fine">English captions on this device: Kroko ASR by Banafo, CC-BY-SA.</p>
   <div class="ctl"><button type="button" class="mini" id="aboutmargin" hidden>About Margin</button><button type="button" class="mini" id="readterms">Terms of service</button><button class="go">Done</button></div></form></dialog>
+<dialog id="phone" aria-labelledby="phone-h"><form method="dialog"><h2 id="phone-h">Margin on your phone</h2>
+  <div class="for-android"><p>Margin is downloading. When it’s done:</p><ol><li>Open <b>Margin.apk</b> from your notifications or your downloads.</li><li>If Android asks, allow your browser to install apps, then go back and press <b>Install</b>.</li><li>If Play Protect warns you, open <b>More details</b> and choose <b>Install anyway</b>. The warning comes because Margin isn’t in the Play Store.</li></ol><p class="fine">On a Samsung, switch off Auto Blocker first if it stops the installation. Lectures saved only in this browser don’t move to the app by themselves: sign in to Margin here and there to take them along.</p></div>
+  <div class="for-ios"><p>Apple only allows apps from its App Store, and Margin isn’t there. This puts it on your Home Screen, with a window of its own:</p><ol><li>Open this page in <b>Safari</b> and press <b>Share</b>.</li><li>Choose <b>Add to Home Screen</b>. It may be under <b>More</b>.</li><li>Leave <b>Open as Web App</b> on, and press <b>Add</b>.</li></ol><p class="fine">A ChatGPT plan can’t be used there, but an API key can. Keep Margin in front while it listens.</p></div>
+  <div class="ctl"><button class="go">Done</button></div></form></dialog>
 <dialog id="account" aria-labelledby="account-h"><form method="dialog"><h2 id="account-h">Your AI</h2>
   <div id="joined" role="status" hidden><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><path d="m20 33 8.500 8.500L45 24"/></svg><div><small></small><b>Successfully connected</b><p></p></div></div>
   <div id="who"></div>

@@ -4,7 +4,7 @@
 // start() must run directly inside the student's click: browsers only open the microphone then.
 
 export const PROBLEMS = {
-  denied: { title: 'The microphone is blocked', body: 'Allow the microphone for this page in your browser’s address bar, then press Start again.' },
+  denied: { title: 'The microphone is blocked', body: globalThis.marginApp?.phone ? 'Open your phone’s settings, then Apps, Margin, Permissions, and allow the microphone. Then press Start again.' : 'Allow the microphone for this page in your browser’s address bar, then press Start again.' },
   refused: { title: 'Listening isn’t allowed yet', body: 'Allow dictation for this page in its Permissions menu, and the microphone in your browser’s address bar. Then press Start again.' },
   asked: { title: 'Allow the microphone, then press Start again', body: 'The page may reload when you allow it. If nothing asks you, press Start anyway and Margin will use another way of listening.' },
   notloaded: { title: 'The captions couldn’t load', body: 'Check your connection and reload the page, or choose another way under Captions. Your transcript is safe.' },

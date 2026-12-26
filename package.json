@@ -14,7 +14,8 @@
     "page-engine": "node scripts/page-engine.js",
     "site": "node scripts/site.js",
     "app": "electron .",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "android": "node scripts/android.js"
   },
   "dependencies": {},
   "main": "app/main.js",
