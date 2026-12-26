@@ -17,6 +17,7 @@
 .wrow aside{padding:20px 32px}.wrow aside b{display:block;font-size:15px;font-weight:700;color:var(--mark);margin-bottom:3px}.wrow aside p{font-size:17px;line-height:1.5}.wrow .wbig{font:var(--big) 21px/1.32 var(--head);letter-spacing:-.018em}
 .wrow mark{background:color-mix(in srgb,var(--mark) 26%,transparent);color:var(--ink);border-radius:4px;padding:1px 4px;margin:0 -2px}.wrow math{font-size:1.150em;margin-top:10px;text-align:left;width:max-content}
 .wyes aside{background:color-mix(in srgb,var(--ok) 17%,transparent)}.wyes aside b{color:var(--ok)}.wrow:last-child :is(p,aside){padding-bottom:30px}.wyes>p{color:var(--ink)}
+.wfig{fill:none;stroke:none;stroke-width:1;--fig:var(--pane);display:block;width:100%;max-width:380px;height:auto;margin-top:10px}
 
 .wpart{padding-top:clamp(64px,10vh,104px)}.wpart h2,.wend h2{font-size:clamp(28px,3.200vw,40px)}.wlead{color:var(--soft);font-size:19px;margin-top:8px}
 .wlong{max-width:62ch;line-height:1.55}
