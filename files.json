@@ -1,37 +1,37 @@
 {
  "win": {
   "name": "Margin-Setup.exe",
-  "size": 167341183,
-  "sha256": "70cba181060205faf486a8f5968a8d2f45eae4c67d79eb12f67cf1ae703d6725",
+  "size": 167325264,
+  "sha256": "fc481b0a54ecf74e4e0ed271df7b06617beb5d444bac13d8a796bb76473353be",
   "parts": [
-   "2.3.2/Margin-Setup.exe.1",
-   "2.3.2/Margin-Setup.exe.2",
-   "2.3.2/Margin-Setup.exe.3",
-   "2.3.2/Margin-Setup.exe.4"
+   "2.3.3/Margin-Setup.exe.1",
+   "2.3.3/Margin-Setup.exe.2",
+   "2.3.3/Margin-Setup.exe.3",
+   "2.3.3/Margin-Setup.exe.4"
   ]
  },
  "arm": {
   "name": "Margin-Mac-Apple-chip.zip",
-  "size": 180122021,
-  "sha256": "ebbfbcaa09dc53d268b5163bfddf433651e638b3822285c737ff3620e9e49685",
+  "size": 180123471,
+  "sha256": "87ba7c7736607bab76f5aa1602cf279d76ad6bf5c7cbb5f6e046419fc8211a21",
   "parts": [
-   "2.3.2/Margin-Mac-Apple-chip.zip.1",
-   "2.3.2/Margin-Mac-Apple-chip.zip.2",
-   "2.3.2/Margin-Mac-Apple-chip.zip.3",
-   "2.3.2/Margin-Mac-Apple-chip.zip.4",
-   "2.3.2/Margin-Mac-Apple-chip.zip.5"
+   "2.3.3/Margin-Mac-Apple-chip.zip.1",
+   "2.3.3/Margin-Mac-Apple-chip.zip.2",
+   "2.3.3/Margin-Mac-Apple-chip.zip.3",
+   "2.3.3/Margin-Mac-Apple-chip.zip.4",
+   "2.3.3/Margin-Mac-Apple-chip.zip.5"
   ]
  },
  "x86": {
   "name": "Margin-Mac-Intel.zip",
-  "size": 186421497,
-  "sha256": "d016d5e8cb11fa8775e4706e16426648068f493a09a2d89c4bf89815ef6abcaa",
+  "size": 186422946,
+  "sha256": "89c6caa54989707ebdf86981a2d8b6b832c63499993b72cf32661aa19a714d67",
   "parts": [
-   "2.3.2/Margin-Mac-Intel.zip.1",
-   "2.3.2/Margin-Mac-Intel.zip.2",
-   "2.3.2/Margin-Mac-Intel.zip.3",
-   "2.3.2/Margin-Mac-Intel.zip.4",
-   "2.3.2/Margin-Mac-Intel.zip.5"
+   "2.3.3/Margin-Mac-Intel.zip.1",
+   "2.3.3/Margin-Mac-Intel.zip.2",
+   "2.3.3/Margin-Mac-Intel.zip.3",
+   "2.3.3/Margin-Mac-Intel.zip.4",
+   "2.3.3/Margin-Mac-Intel.zip.5"
   ]
  }
 }
