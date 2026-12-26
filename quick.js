@@ -68,7 +68,7 @@ export class Ear {
   /** `text` is the newest stretch of the transcript, the live guess included; `at` is in seconds; `paused`: 'short' when the speaker has just stopped, 'long' when they stay quiet. */
   hear(text, at, paused = false, early = true) {
     this.heard = this.heard.filter((h) => at - h.at < this.memory); if (this.now && at - this.now.at > 25) this.now = null;
-    const open = early ? openQuestion(text) || openQuestion(this.sincePause(text)) : '', long = questionsIn(text).at(-1), done = long && count(long) > 26 ? lastInside(long) || long : long;
+    const open = early ? openQuestion(text) || openQuestion(this.sincePause(text)) : '', long = questionsIn(text).at(-1), done = long && count(long) > (long.includes(',') ? 45 : 26) ? lastInside(long) || long : long;   // a sentence with commas is one question, not several run together
     const c = open && (count(open) >= 6 || (paused && count(open) >= 4)) ? { q: open, ended: paused === 'long' || (Boolean(paused) && !UNFINISHED.test(open)) } : done ? { q: done, ended: true } : null;
     if (paused) this.rest = text.split(/\s+/).slice(-3).join(' ');
     if (!c) return null;

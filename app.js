@@ -1,6 +1,6 @@
 import { terms } from './agree.js';
 import { cut } from './cut.js';
-import { Lecture, LINGER, Pacer, clock, countWords, courseMarkdown, courseMemory, nameOf } from './lecture.js';
+import { Lecture, Pacer, clock, countWords, courseMarkdown, courseMemory, nameOf } from './lecture.js';
 import { Typer } from './typer.js';
 import { PageSource, DictationSource, BrowserSource } from './sources.js';
 import { viewersClaude } from './brain.js';
@@ -477,13 +477,15 @@ const shown = new Set();
 const keyed = (e, k) => { e.dataset.key = k; return e; };
 const concepts = (l) => el('dl', {}, ...l.map((t) => { const isNew = !shown.has(`t${t.term}${lecture.id}`); shown.add(`t${t.term}${lecture.id}`); return keyed(el('div', { cls: isNew ? 'new' : '' }, el('dt', {}, ...setAll(t.term), ' ', ts(t.seg)), el('dd', {}, ...setAll(t.definition)), t.example ? el('dd', { cls: 'eg' }, el('b', { textContent: 'Example ' }), ...setAll(t.example)) : null), `t${t.term}`); }));
 const points = (l) => el('ul', {}, ...l.map((p) => el('li', {}, ...setAll(p.text), ' ', ts(p.seg))));
+let byHand = false;   // the person asked for new notes, so it is said that they are being written
 function renderInsight() {
-  const now = lecture.now, d = draft, turn = Boolean(d?.moved && now?.topic), notes = [], words = lecture.segments.length > 0;
+  // The first notes appear as they are written. Later ones are put in whole, so that nothing moves while it is being read.
+  byHand &&= thinking; const now = lecture.now, d = now ? null : draft, turn = Boolean(d?.moved && now?.topic), notes = [], words = lecture.segments.length > 0;
   // While new notes are being written, show them as far as they are.
   const n = d ? { topic: d.topic ?? now?.topic, explanation: d.explanation ?? (turn ? null : now?.explanation), points: d.points.length || turn ? d.points : now?.points ?? [] } : now, earlier = [...lecture.topics, ...(turn ? [now] : [])], past = earlier.length;
   const mine = [...lecture.terms.filter((t) => (t.topic ?? past) === past), ...(d?.terms ?? [])].reverse();
-  const status = thinking ? 'Updating the notes' : aiTrouble && lecture.now ? aiTrouble.message : lecture.now ? 'AI notes, can be wrong' : '';
-  notes.push(el('header', {}, el('span', { id: 'ai', cls: thinking ? 'busy' : '', textContent: status, title: status }), el('button', { cls: 'mini', id: 'update', textContent: 'Update now', disabled: thinking || !words || !lecture.unsent() || !pacer.brain, hidden: phase === 'done' && !lecture.unsent(), on: () => pacer.run(lecture, { force: true }) }), el('button', { cls: 'mini', id: 'copy', disabled: !words, on: () => download(nameOf(lecture), lecture.toMarkdown()) }, icon('down'), 'Download')));
+  const status = byHand ? 'Updating the notes…' : aiTrouble && lecture.now ? aiTrouble.message : lecture.now ? 'AI notes, can be wrong' : '';
+  notes.push(el('header', {}, el('span', { id: 'ai', textContent: status, title: status }), el('button', { cls: 'mini', id: 'update', textContent: 'Update now', disabled: byHand || !words || !pacer.brain, hidden: phase === 'done' && !lecture.unsent(), on: () => { if (!lecture.unsent()) return toast('The notes are up to date'); byHand = true; if (thinking) renderInsight(); pacer.run(lecture, { force: true }); } }), el('button', { cls: 'mini', id: 'copy', disabled: !words, on: () => download(nameOf(lecture), lecture.toMarkdown()) }, icon('down'), 'Download')));
   if (n?.topic) notes.push(el('h2', {}, ...setAll(n.topic.text)));
   if (n?.explanation) notes.push(el('p', { cls: 'lead' }, ...setAll(n.explanation.text), ' ', ts(n.explanation.seg)));
   if (mine.length) notes.push(el('h3', { textContent: 'Core concepts' }), concepts(mine));
@@ -495,7 +497,6 @@ function renderInsight() {
   const bare = !n && !realBrain && !onClaude;
   if (bare) notes.push(el('h2', { textContent: 'Transcript only' }), el('p', { cls: 'empty', textContent: aiTrouble?.message ?? 'The transcript works without an account. AI notes, answers and corrections need an AI account of yours, or an API key from any AI service.' }), el('button', { cls: 'go', id: 'joinus', textContent: 'Connect an account', on: () => you.show() }));
   else if (!n) notes.push(el('h2', { textContent: phase === 'done' ? 'No notes' : 'Listening for the first idea' }), el('p', { cls: 'empty', textContent: aiTrouble ? aiTrouble.message : phase === 'done' ? 'There wasn’t enough speech to explain.' : 'After a few sentences, the core concepts are explained here in plain words.' }));
-  if (thinking && !n && !d) notes.splice(1, notes.length, el('div', { cls: 'bones', ariaLabel: 'Writing the first notes' }, ...[62, 100, 94, 71].map((w) => { const i = el('i'); i.style.width = `${w}%`; return i; })));
   fill($('now'), ...notes); renderAbout();
 
   if (asking !== null) renderBest();
@@ -557,16 +558,16 @@ const STANDING = { quick: 'Quick answer, can be wrong', checked: 'Checked agains
 function renderAnswer() {
   const on = busy() && !['starting', 'stopping'].includes(phase), all = lecture.replies, at = viewing ? all.findIndex((r) => r.id === viewing) : on && all.at(-1)?.gone ? all.length : all.length - 1, r = all[at];
   const flip = (n, name, label) => el('button', { cls: 'icon', ariaLabel: label, title: label, disabled: !all[at + n], on: () => { viewing = at + n === all.length - 1 && !all[at + n].gone ? null : all[at + n].id; renderAnswer(); } }, icon(name));
-  const state = !r ? '' : r.pending ? 'Answering…' : r.failed ? '' : STANDING[r.by] ?? '';
-  $('answer').hidden = phase === 'done' && !r;
+  const state = !r?.text || r.pending ? '' : STANDING[r.by] ?? '';
+  $('answer').classList.toggle('ready', Boolean(r?.text)); $('answer').hidden = phase === 'done' && !r;
   fill($('answer'), ...[
-    el('header', {}, el('b', {}, icon('bolt'), 'Answer'), el('span', { cls: r?.pending ? 'busy' : '', textContent: state, title: state }),
+    el('header', {}, el('b', {}, icon('bolt'), 'Answer'), el('span', { textContent: state, title: state }),
       all.length > 1 || at === all.length && all.length ? flip(-1, 'prev', 'Question before') : null, all.length > 1 ? flip(1, 'next', 'Next question') : null,
       r?.text ? el('button', { cls: 'icon', ariaLabel: 'Copy the answer', title: 'Copy the answer', on: () => copy(plain(`${r.text} ${r.why}`.trim()), 'Answer copied') }, icon('copy')) : null,
       on && pacer.brain ? el('button', { cls: 'mini', id: 'now2', title: 'Answer what was just said (A)', disabled: !lecture.segments.length || Boolean(r?.pending), textContent: 'Answer now', on: answerNow }) : null),
     r ? el('p', { cls: 'asked' }, ...setAll(lecture.amend(r.question || r.heard, 1e9)), ' ', r.seg ? ts(r.seg) : null) : null,
-    r?.text ? el('p', { cls: 'said' }, ...setAll(r.text)) : r?.failed ? el('p', { cls: 'none', textContent: r.failed }) : r ? el('div', { cls: 'bones', ariaLabel: 'Answering' }, el('i'), el('i')) : !pacer.brain && !onClaude ? el('p', { cls: 'none' }, 'Answers need an AI account or an API key. ', el('button', { cls: 'mini back', textContent: 'Connect it', on: () => you.show() })) : el('p', { cls: 'none', textContent: aiTrouble && !pacer.brain ? aiTrouble.message : all.length ? 'The professor has moved on. The next question is answered here.' : 'When the professor asks the room a question, the best answer appears here at once.' }),
-    r?.why ? el('p', { cls: 'because' }, ...setAll(r.why)) : null,
+    r?.text ? el('p', { cls: 'said' }, ...setAll(r.text)) : r?.failed ? el('p', { cls: 'none', textContent: r.failed }) : r ? el('p', { cls: 'none', textContent: 'Answering…' }) : !pacer.brain && !onClaude ? el('p', { cls: 'none' }, 'Answers need an AI account or an API key. ', el('button', { cls: 'mini back', textContent: 'Connect it', on: () => you.show() })) : el('p', { cls: 'none', textContent: aiTrouble && !pacer.brain ? aiTrouble.message : all.length ? 'The professor has moved on. The next question is answered here.' : 'When the professor asks the room a question, the best answer appears here at once.' }),
+    r?.why && !r.pending ? el('p', { cls: 'because' }, ...setAll(r.why)) : null,
   ].filter(Boolean));
 }
 /** For a question that was put without sounding like one. */
@@ -599,7 +600,11 @@ async function proofread(all = false) {
 let chatting = null;   // the answer that is being written, or null
 const talker = () => realBrain;
 const openChat = () => { body.setAttribute('data-chat', ''); $('chatopen').setAttribute('aria-expanded', true); closeBest(); $('line').focus(); };
-new ResizeObserver(() => $('dock').offsetHeight && body.style.setProperty('--dock', `${$('dock').offsetHeight}px`)).observe($('dock'));   // the chat ends above the buttons
+// The chat ends above the buttons. The room beside it, not the size of the window, decides how the lecture and the buttons are laid out.
+new ResizeObserver(() => {
+  const { offsetHeight: h, offsetWidth: w } = $('dock'); if (!h) return; body.style.setProperty('--dock', `${h}px`);
+  body.toggleAttribute('data-one', w < 900); body.toggleAttribute('data-slim', w < 820); body.toggleAttribute('data-tight', w < 640);
+}).observe($('dock'));
 function closeChat() { body.removeAttribute('data-chat'); $('chatopen').setAttribute('aria-expanded', false); }
 function bubble(m) {
   if (m.you) return el('p', { cls: 'you', textContent: m.text });
@@ -614,7 +619,7 @@ function renderChat() {
   const log = $('log'), l = lecture, end = log.scrollHeight - log.scrollTop - log.clientHeight < 80, last = l.chat.at(-1);
   $('chatclear').hidden = !l.chat.length; $('send').classList.toggle('halt', Boolean(chatting)); $('send').ariaLabel = chatting ? 'Stop' : 'Send'; $('send').querySelector('use').setAttribute('href', chatting ? '#i-halt' : '#i-send'); $('send').disabled = !chatting && !$('line').value.trim();
   if (!l.chat.length) return fill(log, el('p', { cls: 'none', textContent: talker() ? 'Ask anything about this lecture, or about the subject. Margin has been listening too.' : onClaude ? 'Claude isn’t available here, so there is nobody to ask.' : 'Connect your AI to ask about the lecture.' }), el('div', { cls: 'chips' }, ...(talker() || onClaude ? [] : [el('button', { textContent: 'Connect your AI', on: () => you.show() })]), ...(talker() ? STARTERS : []).map((t) => el('button', { textContent: t, on: () => tell(t) }))));
-  fill(log, ...l.chat.map(bubble), ...(chatting && last.you ? [el('div', { cls: 'bones', ariaLabel: 'Answering' }, el('i'), el('i'))] : []), ...(l === lecture && failed ? [el('p', { cls: 'none' }, failed, ' ', el('button', { cls: 'mini back', textContent: 'Try again', on: () => reply() }))] : []));
+  fill(log, ...l.chat.map(bubble), ...(chatting && last.you ? [el('p', { cls: 'none', textContent: 'Answering…' })] : []), ...(l === lecture && failed ? [el('p', { cls: 'none' }, failed, ' ', el('button', { cls: 'mini back', textContent: 'Try again', on: () => reply() }))] : []));
   if (end || last?.you) log.scrollTop = log.scrollHeight;
 }
 let failed = '';
@@ -655,20 +660,19 @@ function renderBest() {
   if (!q) { q = lecture.questions[0]; asking = q?.id ?? ''; }
   const act = (f) => () => { f(); save(); nextBest(); }, btn = (textContent, on, cls = '') => el('button', { cls, on }, el('span', { textContent }));
   looking &&= thinking;   // later rounds of notes go on in the background and leave the card in peace
-  const status = looking ? 'Checking what was just said' : answered ? 'The professor just answered the last one.' : '';
+  const status = answered ? 'The professor just answered the last one.' : '';
   fill($('best'), ...[
-    el('header', {}, el('b', { textContent: !q ? 'Best question' : phase === 'done' ? 'Still worth asking' : 'Ask this now' }), el('span', { cls: looking ? 'busy' : '', textContent: status }), el('button', { cls: 'icon', ariaLabel: 'Close', title: 'Close', on: () => { closeBest(); $('ask').focus(); } }, icon('x'))),
-    q ? el('p', { cls: 'q' }, ...setAll(q.text)) : looking ? el('div', { cls: 'bones' }, el('i'), el('i')) : el('p', { cls: 'none', textContent: aiTrouble ? aiTrouble.message : !lecture.now ? 'A little more has to be said first. Ask again in a moment.' : 'Nothing is worth asking right now. What’s been said so far is clear or already answered.' }),
+    el('header', {}, el('b', { textContent: !q ? 'Best question' : phase === 'done' ? 'Still worth asking' : 'Ask this now' }), el('span', { textContent: status }), el('button', { cls: 'icon', ariaLabel: 'Close', title: 'Close', on: () => { closeBest(); $('ask').focus(); } }, icon('x'))),
+    q ? el('p', { cls: 'q' }, ...setAll(q.text)) : looking ? el('p', { cls: 'none', textContent: 'Checking what was just said…' }) : el('p', { cls: 'none', textContent: aiTrouble ? aiTrouble.message : !lecture.now ? 'A little more has to be said first. Ask again in a moment.' : 'Nothing is worth asking right now. What’s been said so far is clear or already answered.' }),
     q && el('p', { cls: 'why' }, ...setAll(q.why), ' ', ts(q.seg)),
-    q?.leaves != null && live() ? el('p', { cls: 'left' }, 'The topic has moved on. This goes in ', el('b', { cls: 'secs' }), el('i')) : null,
+    q?.leaves != null && live() ? el('p', { cls: 'left' }, 'The topic has moved on, so this question goes soon.') : null,
     q && el('div', { cls: 'ctl' }, btn('I asked it', act(() => { lecture.retire(q.id, true); toast('Marked as asked'); }), 'go'), btn('Another', act(() => { lecture.pass(q.id); if (!lecture.questions.length && pacer.brain && lecture.unsent()) pacer.run(lecture, { force: true }); })),
       q.leaves != null && live() ? btn('Keep it', () => { lecture.pin(q.id); save(); renderBest(); }) : btn('Copy', () => copy(plain(q.text), 'Question copied'))),
   ].filter(Boolean)); renderCountdown();
 }
 function renderCountdown() {
   const q = asking && lecture.questions.find((x) => x.id === asking), at = $('best').querySelector('.left'); if (!q || q.leaves == null || !live()) return;
-  if (!at) return renderBest();
-  const s = Math.max(0, q.leaves - elapsed()); at.querySelector('.secs').textContent = clock(Math.ceil(s)); at.querySelector('i').style.width = `${Math.min(100, s / LINGER * 100)}%`;
+  if (!at) renderBest();
 }
 $('ask').addEventListener('click', () => (asking === null ? openBest() : closeBest()));
 
