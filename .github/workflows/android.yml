@@ -36,12 +36,12 @@ jobs:
           cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: node test/android.js dist/Margin-test.apk speech.wav
-      # The app is signed outside GitHub, so what comes out here can't be installed yet (see README). It waits with the pictures in a release of its own.
-      - run: MARGIN_UNSIGNED=1 npm run android && cd dist && zip -qr shots.zip shots
-        if: ${{ !cancelled() }}
+      # The app is signed outside GitHub, so what comes out here can't be installed yet (see README). It waits with the test's pictures on a branch that only ever has the newest build.
+      - if: ${{ !cancelled() }}
         env: { MARGIN_BUILD: '${{ github.run_number }}' }
-      - run: |
-          gh release view android-build >/dev/null 2>&1 || gh release create android-build --prerelease --title "Android builds, not for installing" --notes "Unsigned builds and test pictures. To get the app, use the website."
-          gh release upload android-build dist/Margin-unsigned.apk dist/shots.zip --clobber
-        if: ${{ !cancelled() }}
-        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          MARGIN_UNSIGNED=1 npm run android
+          mkdir out && mv dist/Margin-unsigned.apk out/ && cp -r dist/shots out/ || true
+          cd out && echo "$GITHUB_SHA" > commit.txt && git init -q -b android-build && git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Unsigned Android build of $GITHUB_SHA"
+          git -c http.extraheader="Authorization: Basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" android-build
