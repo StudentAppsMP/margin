@@ -21,7 +21,7 @@ const start = async () => { sh('am', 'start', '-W', '-n', `${APP}/.Main`); await
 
 try { adb('uninstall', APP); } catch { /* it wasn't there */ }
 sh('am set-debug-app --persistent com.android.chrome'); sh(`echo '_ --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line`); sh('am force-stop com.android.chrome');   // no welcome screens in the browser
-adb('install', '-r', apk); let [page, core] = await start();
+sh('settings put global hide_error_dialogs 1'); adb('install', '-r', apk); let [page, core] = await start();
 await until('the terms', () => page(`return document.getElementById('agree').open && !document.getElementById('agreed').disabled`)); await wait(1500); shot('terms');
 assert.equal(await page('return marginBack()'), true); assert.equal(await page(`return document.getElementById('agree').open`), true); ok('back can’t skip the terms');
 await page(`document.getElementById('agreed').click(); document.getElementById('agreego').click()`); await wait(2500); shot('home'); ok('the page opens');
@@ -59,7 +59,7 @@ await page(`document.querySelectorAll('dialog[open]').forEach((d) => d.close())`
 /* a lecture: real speech goes in where the microphone would be, and Margin goes behind another app */
 sh('pm', 'grant', APP, 'android.permission.RECORD_AUDIO'); try { sh('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS'); } catch { /* older Android */ }
 assert.equal(await page(`const s = await navigator.mediaDevices.getUserMedia({ audio: true }); const t = s.getTracks()[0].readyState; s.getTracks()[0].stop(); return t`), 'live'); ok('the microphone opens');
-await until('the recogniser', () => page(`return document.getElementById('engine').hidden`), 180);
+await until('the recogniser', () => page(`return / ready$/.test(' ' + document.querySelector('#engine p span').textContent.trim())`), 180);
 const sound = readFileSync(wav).toString('base64');
 await page(`globalThis.sound = ''`); for (let i = 0; i < sound.length; i += 500000) await page(`sound += '${sound.slice(i, i + 500000)}'`);
 await page(`const c = new AudioContext(), b = await c.decodeAudioData(Uint8Array.from(atob(sound), (x) => x.charCodeAt(0)).buffer), real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);

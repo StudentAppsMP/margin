@@ -1,6 +1,6 @@
 /* The front page of the website. It takes the colours and type of whichever look is on, and nothing on it moves. */
 #welcome{display:none}
-[data-welcome] body>:not(#welcome,#toast){display:none}
+[data-welcome] body>:not(#welcome,#toast,#phone){display:none}
 [data-welcome] #welcome{display:block;grid-column:1/-1;height:100%;overflow-y:auto;outline:0;scroll-behavior:auto;padding-bottom:env(safe-area-inset-bottom);background:radial-gradient(60% 520px at 84% -80px,var(--g1),transparent),radial-gradient(50% 620px at 6% 560px,var(--g2),transparent),var(--bg);background-attachment:local}
 #welcome>*{width:min(1120px,100% - 72px);margin-inline:auto}
 #welcome :is(p,dd){text-wrap:pretty}#welcome a{color:var(--ink);text-underline-offset:4px}
