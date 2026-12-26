@@ -8,6 +8,8 @@
   let saved; try { saved = JSON.parse(localStorage.getItem('margin.season')); } catch { /* nothing saved */ }
   const show = () => put(known(saved) ? saved : season());
   show();
+  // The front page of the website comes first for people who have never agreed to the terms, or when it is asked for. The app and claude.ai have none.
+  try { if (!window.marginApp && !window.claude && !/claude/.test(location.hostname) && (location.hash === '#about' || !localStorage.getItem('margin.terms'))) document.documentElement.setAttribute('data-welcome', ''); } catch { /* storage is off: straight to Margin */ }
   window.Looks = { SEASONS, CLASSICS, season, get current() { return document.documentElement.dataset.look; }, get auto() { return !known(saved); },
     /** A look by name, or nothing to follow the calendar. */
     set(id) { saved = id ?? null; try { localStorage.setItem('margin.season', JSON.stringify(saved)); } catch { /* it still applies until the page closes */ } show(); } };

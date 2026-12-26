@@ -14,6 +14,7 @@
 <link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="welcome.css">
 <link rel="modulepreload" href="app.js">
 <link rel="modulepreload" href="lecture.js">
 <link rel="modulepreload" href="insights.js">
@@ -39,6 +40,7 @@
 <link rel="modulepreload" href="study.js">
 <link rel="modulepreload" href="terms.js">
 <link rel="modulepreload" href="agree.js">
+<link rel="modulepreload" href="welcome.js">
 <link rel="modulepreload" href="alive.js">
 <script src="look.js"></script>
 </head>
@@ -76,6 +78,43 @@
 <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.300"/><path d="M3 19c.5-3.300 2.900-5 6-5s5.500 1.700 6 5M15.500 6a3 3 0 0 1 0 5.800M17.500 14.300c2 .6 3.200 2.200 3.500 4.700"/></symbol>
 </defs></svg>
 
+<div id="welcome" tabindex="-1">
+  <header class="wtop"><span class="wmark"><img src="icon.svg" alt="" width="34" height="34"><b>Margin</b></span><button type="button" class="enter-margin wquiet">Open Margin</button></header>
+  <section class="whero">
+    <h1>Follow the lecture, even when you lose the thread.</h1>
+    <div><p>Margin writes down what the professor says and puts the explanations beside it, while the lecture is still going.</p>
+    <div class="wgo"><button type="button" class="enter-margin wmain">Open Margin</button><button type="button" class="app-offer wquiet" hidden></button></div>
+    <p class="wsmall">Free. The transcript works without an account.</p></div>
+  </section>
+  <section class="wsheet" aria-label="An example: what a lecture on consumer choice looks like in Margin">
+    <div class="whead"><span>What the professor says</span><span>What Margin writes in the margin</span></div>
+    <div class="wrow"><p><time>10:04</time>An indifference curve joins all bundles that give the same <mark>utility</mark>.</p><aside><b>Put right</b><p>It sounded like “YouTube”. In a lecture on consumer choice, the word is utility.</p></aside></div>
+    <div class="wrow"><p><time>10:06</time>Its slope is the marginal rate of substitution, the marginal utility of X over that of Y.</p><aside><b>Core concept</b><p>How much of one good you would give up for one more of the other.</p><math display="block"><mrow><mi>MRS</mi><mo>=</mo><mfrac><msub><mi>MU</mi><mi>x</mi></msub><msub><mi>MU</mi><mi>y</mi></msub></mfrac></mrow></math></aside></div>
+    <div class="wrow wyes"><p><time>10:09</time>So what happens to the optimum when income rises?</p><aside><b>Answer</b><p class="wbig">The budget line shifts outwards, so the consumer reaches a higher curve.</p></aside></div>
+    <div class="wrow"><p><time>10:11</time>We’ll assume that both goods are normal, and go on.</p><aside><b>Best question to ask now</b><p class="wbig">Would they still buy more of both if one good were inferior?</p></aside></div>
+  </section>
+  <section class="wpart"><h2>After the lecture</h2><dl>
+    <div><dt>Everything is kept</dt><dd>Transcript, notes, questions and answers, sorted into your courses. Search finds any sentence that was said.</dd></div>
+    <div><dt>Ask about it</dt><dd>The chat knows the whole lecture and links each answer to the minute it comes from.</dd></div>
+    <div><dt>Take it with you</dt><dd>Download one lecture or a whole course as a Markdown file for Obsidian or Notion. Sign in to have it on every device.</dd></div>
+    <div><dt>It knows your subject</dt><dd>Choose from eight Luiss programs and 21 subjects, and Margin expects their names, theories and terms.</dd></div>
+  </dl></section>
+  <section class="wpart"><h2>Meetings, too</h2><p class="wlead wlong">Choose Meeting on the start page, and Margin keeps minutes instead: what was decided, who does what, and which points are still open.</p></section>
+  <section class="wpart"><h2>Which AI writes the notes</h2><p class="wlead">Yours. Margin has no subscription of its own.</p><table><thead><tr><th scope="col">You have</th><th scope="col">What you get</th><th scope="col">Where</th></tr></thead><tbody>
+    <tr><th scope="row">No AI account</th><td>The live transcript</td><td>Website and app</td></tr>
+    <tr><th scope="row">A ChatGPT plan</th><td>Everything, with your plan’s login</td><td>Windows and Mac app</td></tr>
+    <tr><th scope="row">A Claude plan</th><td>Everything, inside Claude</td><td>claude.ai</td></tr>
+    <tr><th scope="row">An API key from any service</th><td>Everything. Several keys take turns</td><td>Website and app</td></tr>
+  </tbody></table></section>
+  <section class="wpart wthree"><h2>Where your lecture goes</h2><dl>
+    <div><dt>The sound stays with you</dt><dd>English is recognised on your own device. For other languages, your browser’s speech service hears the audio.</dd></div>
+    <div><dt>The text goes to your AI</dt><dd>Only to the service you connect, and only once you have connected one.</dd></div>
+    <div><dt>Lectures stay on your device</dt><dd>With a Margin account they are also stored in Frankfurt. You can delete the account and everything in it.</dd></div>
+  </dl></section>
+  <section class="wend"><h2>Your next lecture is a good first try.</h2><div class="wgo"><button type="button" class="enter-margin wmain">Open Margin</button><button type="button" class="app-offer wquiet" hidden></button></div></section>
+  <footer class="wfoot"><p>Ask for permission before you transcribe a lecture or a meeting.</p><nav aria-label="More"><a href="terms.html">Terms of service</a><a href="https://github.com/StudentAppsMP/margin">Source code</a></nav></footer>
+</div>
+
 <div id="scrim"></div>
 <aside id="side" aria-label="Courses">
   <div class="brand"><span id="logo"></span><b>Margin</b><button class="icon" id="fold" aria-label="Hide sidebar"><svg><use href="#i-panel"/></svg></button></div>
@@ -109,6 +148,7 @@
     <div id="hello"><p id="greet"></p><h1></h1><div id="manage"><button class="mini" id="rename">Rename</button><button class="mini" id="remove">Delete</button></div></div>
     <div id="kinds" role="group" aria-label="What Margin listens to"><button data-kind=""><svg><use href="#i-cap"/></svg>Lecture</button><button data-kind="meeting"><svg><use href="#i-people"/></svg>Meeting</button></div>
     <section id="bar" aria-label="Lecture">
+      <button class="icon" id="back" hidden aria-label="Back to your lectures" title="Back (Esc)"><svg><use href="#i-prev"/></svg></button><h1 class="sr" id="named"></h1>
       <svg id="barmark"><use href="#i-book"/></svg>
       <input id="title" autocomplete="off" maxlength="160" placeholder="What is today’s lecture about?" aria-label="Lecture topic">
       <label class="pick" id="coursebox"><span class="sr">Course</span><select id="course"></select></label>
@@ -167,7 +207,7 @@
   <label class="set"><span><b>Spoken language</b></span><select id="lang"></select></label>
   <fieldset id="sizes"><legend>Text size</legend></fieldset>
   <p id="privacy"></p><p class="fine">English captions on this device: Kroko ASR by Banafo, CC-BY-SA.</p>
-  <div class="ctl"><button type="button" class="mini" id="readterms">Terms of service</button><button class="go">Done</button></div></form></dialog>
+  <div class="ctl"><button type="button" class="mini" id="aboutmargin" hidden>About Margin</button><button type="button" class="mini" id="readterms">Terms of service</button><button class="go">Done</button></div></form></dialog>
 <dialog id="account" aria-labelledby="account-h"><form method="dialog"><h2 id="account-h">Your AI</h2>
   <div id="joined" role="status" hidden><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><path d="m20 33 8.500 8.500L45 24"/></svg><div><small></small><b>Successfully connected</b><p></p></div></div>
   <div id="who"></div>
@@ -189,7 +229,7 @@
   <div id="min"><p id="mlead"></p>
     <button type="button" id="mgoogle" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.600 1.200 9.100 3.600l6.800-6.800C35.800 2.400 30.300 0 24 0 14.600 0 6.500 5.400 2.600 13.200l7.900 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.500c0-1.600-.1-3.100-.4-4.500H24v9h12.900c-.6 3-2.200 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.500z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-7.900-6.200a24 24 0 0 0 0 21.600z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.400-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.200C6.500 42.600 14.600 48 24 48z"/></svg>Continue with Google</button>
     <p id="mor" hidden>or</p>
-    <div class="key" id="mstart"><input id="memail" type="email" autocomplete="email" spellcheck="false" maxlength="190" placeholder="Your email address" aria-label="Your email address"><button class="go" id="mnext"><i class="spin" aria-hidden="true"></i><span>Continue</span></button></div>
+    <div class="key" id="mstart"><input id="memail" type="email" autocomplete="email" spellcheck="false" maxlength="190" placeholder="Email address" aria-label="Your email address"><button class="go" id="mnext"><i class="spin" aria-hidden="true"></i><span>Continue</span></button></div>
     <div id="menter" hidden><div class="key"><input id="mcode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" aria-label="6-digit code"><button class="go" id="mdone"><i class="spin" aria-hidden="true"></i><span>Sign in</span></button></div>
       <div class="pair"><button type="button" class="mini" id="magain">Send a new code</button><button type="button" class="mini" id="mother">Use another address</button></div></div>
     <p class="fine">Your transcripts, notes, answers and courses are then also stored on a server in Frankfurt. The sound never is. An API key you connect is stored encrypted.</p></div>
@@ -197,14 +237,14 @@
     <div class="pair"><button type="button" class="mini" id="mout">Sign out</button><button type="button" class="mini" id="mdelete">Delete account</button></div></div>
   <p id="mmsg" role="alert"></p>
   <div class="ctl"><button class="go" id="mclose">Done</button></div></form></dialog>
-<dialog id="agree" aria-labelledby="agree-h"><form method="dialog"><h2 id="agree-h">Terms of service</h2>
+<dialog id="agree" aria-labelledby="agree-h"><form method="dialog"><h2 id="agree-h" tabindex="-1">Terms of service</h2>
   <ul id="agreelead"><li>Get permission before you record or transcribe a lecture or a meeting.</li><li>AI notes and answers can be wrong. Check what matters.</li><li>You use Margin at your own risk, and pay for your own AI.</li></ul>
   <div id="terms" tabindex="0" role="region" aria-label="Full terms">Loading</div><button type="button" class="mini" id="agreeretry" hidden>Try again</button>
   <label class="switch" id="agreebox"><input type="checkbox" id="agreed" role="switch"><i aria-hidden="true"></i><span>I’m at least 16 and agree to the terms</span></label>
   <div class="ctl"><button class="go" id="agreego" disabled>Agree and continue</button></div></form></dialog>
 <dialog id="keyer" aria-labelledby="keyer-h"><form method="dialog"><h2 id="keyer-h">Keyboard shortcuts</h2><dl id="keylist"></dl><div class="ctl"><button class="go">Done</button></div></form></dialog>
 <dialog id="namer"><form method="dialog"><h2 id="namer-h">Add a course</h2><input id="cname" maxlength="60" autocomplete="off" placeholder="Course name" aria-label="Course name"><div class="ctl"><button type="button" id="cancel">Cancel</button><button class="go" id="savecourse">Save</button></div></form></dialog>
-<div id="toast" role="status"></div>
+<div id="toast" role="status" popover="manual"></div>
 <button id="cut" hidden><svg><use href="#i-trash"/></svg>Delete</button>
 <script type="module" src="app.js"></script>
 </body>

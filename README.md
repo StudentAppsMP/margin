@@ -111,6 +111,7 @@ Everyone agrees to the [terms of service](https://studentappsmp.github.io/margin
 | `public/meeting.js` | Meetings: the prompts, the checks, to-dos, decisions and open points |
 | `public/lecture.js` | Transcript, questions, and when to ask the AI |
 | `public/full.js` | Filling the whole screen (F) |
+| `public/welcome.js`, `public/welcome.css` | The front page of the website, before the terms. Its text is in `public/index.html` |
 | `public/chat.js` | What the chat sends to the AI, and how its answer is read |
 | `public/pick.js` | The menus |
 | `public/maths.js`, `public/maths/` | Finding and setting formulas |

@@ -1,0 +1,33 @@
+/* The front page of the website. It takes the colours and type of whichever look is on, and nothing on it moves. */
+#welcome{display:none}
+[data-welcome] body>:not(#welcome,#toast){display:none}
+[data-welcome] #welcome{display:block;grid-column:1/-1;height:100%;overflow-y:auto;outline:0;scroll-behavior:auto;padding-bottom:env(safe-area-inset-bottom);background:radial-gradient(60% 520px at 84% -80px,var(--g1),transparent),radial-gradient(50% 620px at 6% 560px,var(--g2),transparent),var(--bg);background-attachment:local}
+#welcome>*{width:min(1120px,100% - 72px);margin-inline:auto}
+#welcome :is(p,dd){text-wrap:pretty}#welcome a{color:var(--ink);text-underline-offset:4px}
+.wtop{display:flex;align-items:center;justify-content:space-between;padding:22px 0}.wmark{display:flex;align-items:center;gap:11px}.wmark img{display:block}.wmark b{font:800 21px var(--head);letter-spacing:-.03em}
+.wmain,.wquiet{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 26px;border-radius:15px;font-weight:650;font-size:17px;white-space:nowrap}.wmain{background:var(--mark);color:var(--on)}.wmain:hover{filter:brightness(1.06)}.wquiet{box-shadow:inset 0 0 0 1.500px color-mix(in srgb,var(--line) 80%,transparent)}.wquiet:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}.wquiet small{font-size:15px;font-weight:500;color:var(--soft)}.wquiet small:empty{display:none}.wtop .wquiet{min-height:44px;padding:0 18px;font-size:16px;border-radius:12px}
+.whero{display:grid;grid-template-columns:minmax(0,1.500fr) minmax(0,1fr);align-items:end;gap:28px 64px;padding:clamp(36px,8vh,88px) 0 clamp(36px,6vh,60px)}
+.whero h1{font-size:clamp(38px,5.600vw,72px);line-height:1.04;letter-spacing:-.04em;margin-left:-.04em}.whero p{font-size:20px;line-height:1.5;color:var(--soft)}.wgo{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}#welcome .wsmall{font-size:15px;margin-top:14px}
+
+/* The sheet: the lecture on the left, and beside each line what Margin writes in its margin. */
+.wsheet{background:var(--pane);border-radius:var(--r);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 45%,transparent);overflow:hidden}
+.whead,.wrow{display:grid;grid-template-columns:minmax(0,1.150fr) minmax(0,1fr)}
+.whead span{padding:18px 32px 0;font-size:15px;font-weight:650;color:var(--soft)}.whead span+span,.wrow aside{border-left:2px solid color-mix(in srgb,var(--live) 55%,transparent)}
+.wrow>p{position:relative;padding:20px 32px 20px 88px;font-size:18px;line-height:1.55;color:var(--soft)}.wrow time{position:absolute;left:32px;top:21px;font-size:14.500px;color:var(--soft)}
+.wrow aside{padding:20px 32px}.wrow aside b{display:block;font-size:15px;font-weight:700;color:var(--mark);margin-bottom:3px}.wrow aside p{font-size:17px;line-height:1.5}.wrow .wbig{font:var(--big) 21px/1.32 var(--head);letter-spacing:-.018em}
+.wrow mark{background:color-mix(in srgb,var(--mark) 26%,transparent);color:var(--ink);border-radius:4px;padding:1px 4px;margin:0 -2px}.wrow math{font-size:1.150em;margin-top:10px;text-align:left;width:max-content}
+.wyes aside{background:color-mix(in srgb,var(--ok) 17%,transparent)}.wyes aside b{color:var(--ok)}.wrow:last-child :is(p,aside){padding-bottom:30px}.wyes>p{color:var(--ink)}
+
+.wpart{padding-top:clamp(64px,10vh,104px)}.wpart h2,.wend h2{font-size:clamp(28px,3.200vw,40px)}.wlead{color:var(--soft);font-size:19px;margin-top:8px}
+.wlong{max-width:62ch;line-height:1.55}
+.wpart dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 64px;margin-top:30px}.wpart dt{font:var(--big) 21px/1.3 var(--head);letter-spacing:-.018em;margin-bottom:5px}.wpart dd{color:var(--soft);max-width:48ch}
+.wpart table{width:100%;margin-top:26px;border-collapse:collapse;text-align:left}.wpart :is(th,td){padding:17px 24px 17px 0;vertical-align:top;border-top:1px solid color-mix(in srgb,var(--line) 45%,transparent)}.wpart thead th{border:0;padding-block:0 10px;font-size:15px;font-weight:600;color:var(--soft)}.wpart tbody th{font-weight:650;width:34%}.wpart td{color:var(--soft)}
+.wend{padding:clamp(72px,12vh,120px) 0 clamp(56px,9vh,88px)}
+.wfoot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 32px;padding:22px 0 34px;border-top:1px solid color-mix(in srgb,var(--line) 45%,transparent);font-size:15px;color:var(--soft)}.wfoot nav{display:flex;gap:24px}
+@media(min-width:861px){.wthree dl{grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 48px}}
+@media(max-width:860px){
+#welcome>*{width:calc(100% - 40px)}.whero{grid-template-columns:minmax(0,1fr);padding-top:28px}.whero p{font-size:18px}
+.whead{display:none}.wrow{grid-template-columns:minmax(0,1fr);padding:18px 20px 0}.wrow>p{padding:0 0 0 52px;font-size:17px}.wrow time{left:0;top:1px}.wrow aside{margin:12px 0 0 52px;padding:2px 0 6px 16px}.wrow.wyes aside{padding:10px 14px 12px 16px;border-color:var(--ok);border-radius:0 12px 12px 0}.wrow:last-child{padding-bottom:22px}.wrow:last-child :is(p,aside){padding-bottom:0}.wrow .wbig{font-size:19px}
+.wpart dl{grid-template-columns:minmax(0,1fr);gap:24px}
+.wpart :is(table,tbody,tr,th,td){display:block}.wpart thead{display:none}.wpart tr{padding:14px 0;border-top:1px solid color-mix(in srgb,var(--line) 45%,transparent)}.wpart :is(tbody th,td){width:auto;padding:0;border:0}.wpart td:last-child{font-size:15px}}
+@media(max-width:480px){.wgo>*{flex:1 1 100%}}
