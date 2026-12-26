@@ -42,6 +42,12 @@ test('an answer that was cut off or broke down is an error, never half an answer
   }
   assert.equal(diagnose(400, { error: { message: 'Your credit balance is too low' } }), 'credit'); assert.equal(diagnose(400, { error: { details: [{ reason: 'API_KEY_INVALID' }] } }), 'key'); assert.equal(diagnose(529), 'busy');
 });
+test('a reached plan limit is asked about again later, and never speaks of keys or credit', async () => {
+  const say = (reply) => connect({ provider: 'openai', plan: true, base: 'http://x' }, null, async () => reply()).say(what);
+  for (const reply of [() => json(429, { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Too much' } }), () => sse({ type: 'response.failed', response: { error: { code: 'subscription_sharing_usage_limit_exceeded' } } }), () => json(429, { error: { code: 'insufficient_quota' } })])
+    await assert.rejects(say(reply), (e) => { assert.equal(e.code, 'limit'); assert.ok(e.wait > 0 && !e.permanent); assert.match(e.message, /App limits/); assert.ok(e.own); return true; });
+  for (const [status, code] of [[401, 'login'], [403, 'plan'], [503, 'busy']]) await assert.rejects(say(() => json(status, { detail: 'No.' })), { code });
+});
 test('a model the account doesn’t have is replaced by its closest one, once', async () => {
   const asked = []; const get = async (url, o) => { if (!o.method) return json(200, { data: [{ id: 'gpt-7-terra' }, { id: 'gpt-7-terra-live' }] }); const m = JSON.parse(o.body).model; asked.push(m); return m === 'gpt-7-terra' ? ANSWERS.openai('Yes.') : json(404, { error: { code: 'model_not_found' } }); };
   const ai = connect({ provider: 'openai', key: KEY.openai }, null, get); assert.equal(await ai.say(what), 'Yes.'); assert.equal(await ai.say(what), 'Yes.'); assert.deepEqual(asked, ['gpt-6.1-terra', 'gpt-7-terra', 'gpt-7-terra']);
@@ -91,8 +97,10 @@ test('sign-in with ChatGPT: registered once, plan used, renewed once for many re
   const r = await a.relay('openai', '/v1/responses', '', asks('POST', '{}')); assert.match(await r.text(), /response\.completed/); assert.equal(sent[0][1].Authorization, 'Bearer at1');
   a.data.chatgpt.until = 0; assert.deepEqual(await Promise.all([a.chatgpt.token(), a.chatgpt.token(), a.chatgpt.token()]), ['at2', 'at2', 'at2']); assert.equal(s.n, 2); assert.equal(s.seen.at(-1).refresh_token, 'rt1');
   const host = s.q.ext_agent_host_id; assert.deepEqual(await a.signOut('openai'), { plans: {}, keys: [], use: null, kept: false }); assert.equal(s.revoked, 1); assert.doesNotMatch(plain.decrypt(readFileSync(a.file)), /at2|rt2/);
-  await a.signIn(); assert.equal(s.q.client_id, 'app1'); assert.ok(!('agent_name_hint' in s.q)); assert.equal(s.q.ext_agent_host_id, host);
+  // Ended by the person: registered anew. Ended by OpenAI: the same registration is used again.
+  await a.signIn(); assert.equal(s.q.client_id, 'dynamic_agent_client'); assert.equal(s.q.ext_agent_host_id, host);
   s.dead = true; a.data.chatgpt.until = 0; assert.equal((await a.relay('openai', '/v1/responses', '', asks('POST', '{}'))).status, 401); assert.deepEqual(a.status().plans, {});
+  s.dead = false; await a.signIn(); assert.equal(s.q.client_id, 'app1'); assert.ok(!('agent_name_hint' in s.q));
 });
 test('a refused, incomplete or cancelled sign-in connects nothing', async () => {
   const s = await openai(), a = desk(s); s.deny = true; assert.equal((await a.signIn()).error, 'denied'); s.deny = false; s.scope = 'openid'; assert.equal((await a.signIn()).error, 'denied'); assert.deepEqual(a.status(), { plans: {}, keys: [], use: null });

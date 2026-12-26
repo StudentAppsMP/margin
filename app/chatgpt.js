@@ -93,9 +93,12 @@ export class ChatGPT {
   }
   /** What is needed to sign the same person in again without registering Margin anew. */
   forget() { const { host, client, email } = this.box.get() ?? {}; this.box.set({ host, client, email })?.catch?.(() => {}); }
-  /** Forgets the login here and ends it at OpenAI. False when OpenAI couldn't be told. */
+  /**
+   * Forgets the login here and ends it at OpenAI. False when OpenAI couldn't be told.
+   * The registration goes too: OpenAI can go on reporting a used-up limit for an old one after its access was ended (github.com/openai/codex/issues/61984).
+   */
   async signOut() {
-    const b = this.box.get(); this.cancel(); this.forget(); if (!b?.refresh) return true;
+    const b = this.box.get(); this.cancel(); this.box.set({ host: b?.host, email: b?.email })?.catch?.(() => {}); if (!b?.refresh) return true;
     try { const { revocation_endpoint: url } = await this.places(); return (await this.get(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: b.refresh, token_type_hint: 'refresh_token', client_id: b.client }).toString() })).status === 200; } catch { return false; }
   }
 }

@@ -11,8 +11,8 @@ const PAGE = 'https://claude.ai/artifact/XYY9rxZcW5BVwSdK8amgfY';   // Margin on
 /** `lecture`: hears about usage too. `changed`: another AI answers from now on. */
 export function account({ $, el, icon, store, toast, lecture, changed }) {
   // state: { use, plans, keys }. use: what answers, a plan ('openai', 'grok') or 'keys'. keys: [{ ref, id, end }] in their order, on the website with the `key` itself.
-  const usage = new Usage(store), rest = new Map(); let fixed = null, state = { use: null, plans: {}, keys: [] }, way = 'openai', busy = null, error = '', joined = null, offer = null, cloud = null, from = '', sure = '', naming = '';
-  // joined: what has just been connected. offer: the app for this computer, on the website. from: the service the key is from, once it is known. rest: keys that are used up for now, see inOrder. sure: the key that goes at the next press. naming: the key whose name is being typed.
+  const usage = new Usage(store), rest = new Map(); let fixed = null, state = { use: null, plans: {}, keys: [] }, way = 'openai', busy = null, error = '', joined = null, offer = null, cloud = null, from = '', sure = '', naming = '', full = '', reply = '';
+  // full: the plan whose limit is reached, as its service says. reply: its own words for that. joined: what has just been connected. offer: the app for this computer, on the website. from: the service the key is from, once it is known. rest: keys that are used up for now, see inOrder. sure: the key that goes at the next press. naming: the key whose name is being typed.
   /** What else is known of a key: { site, name, models, all, own }. `all`: the models to choose from. `own`: the one the person chose. */
   const more = (k) => { const all = store.get('services', {}); return all[k.ref] ?? all[k.id] ?? {}; }, learn = (ref, facts) => { const all = store.get('services', {}); if (facts) all[ref] = { ...all[ref], ...facts }; else delete all[ref]; store.set('services', all); };
   function used(u) { usage.add(u); lecture().spent(u); drawButton(); if ($('account').open) drawUsage(); }
@@ -32,8 +32,15 @@ export function account({ $, el, icon, store, toast, lecture, changed }) {
   const plan = (id) => ({ provider: id, base: `./relay/${id}`, plan: true }), usable = () => state.keys.filter((k) => !PROVIDERS[k.id].common || more(k).models);
   let line = null;   // the keys in their order, while they are what answers
   function brain() {
-    line = null; if (fixed) return fixed.brain; if (!state.use) return null; if (state.use !== 'keys') return brainOf(connect(plan(state.use), used));
+    line = null; if (fixed) return fixed.brain; if (!state.use) return null; if (state.use !== 'keys') return brainOf(watched(state.use));
     const list = usable(); if (!list.length) return null; line = inOrder(list.map((k) => ({ ref: k.ref, service: more(k).site ?? k.id, patience: k.id === 'custom' ? 20000 : 8000, ai: connect(link(k), used) })), rest, turned); return brainOf(line);
+  }
+  /** What a service answered, word for word, so that it can be passed on when something is wrong there. */
+  const words = (e) => [e.said && `“${String(e.said).slice(0, 240)}”`, [e.status, e.own].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  /** The plan's answers, and whether its limit is reached. */
+  function watched(id) {
+    const ai = connect(plan(id), used), tell = (now, e) => { if (e) reply = words(e); if (full !== now) { full = now; draw(); } };
+    return { ...ai, async say(...a) { try { const text = await ai.say(...a); if (full === id) tell(''); return text; } catch (e) { if (e.code === 'limit') tell(id, e); throw e; } } };
   }
   const called = (ref) => { const k = state.keys.find((x) => x.ref === ref); return more(k).title || `API key ${place(ref)}`; };
   const place = (ref) => state.keys.findIndex((k) => k.ref === ref) + 1;
@@ -105,7 +112,7 @@ export function account({ $, el, icon, store, toast, lecture, changed }) {
     const mine = (busy = new AbortController()), name = PLANS[id]; mine.id = id; error = ''; joined = null; draw();
     const r = await app.signIn(id).catch(() => ({ error: 'down' })); if (mine.signal.aborted) return;
     if (r.error) { busy = null; error = { cancelled: '', denied: `${name} didn’t give Margin permission to use your plan. Agree to it on its page, or use an API key.`, install: ['Grok’s login comes with xAI’s free program Grok Build. ', out('https://x.ai/cli', 'Install it'), ', then log in here again.'], timeout: 'Nothing came back from the browser within five minutes. Press the login again, and stay on the page until it says you’re logged in.', offline: `Margin can’t reach ${name}’s login. Check your connection, and whether a firewall or VPN blocks Margin.`, browser: 'Your browser didn’t open. Set a default browser in your system’s settings, then try again.', keep: failure('keep').message }[r.error] ?? `${name} didn’t complete the login${r.said && r.said !== 'down' ? ` (reason: ${r.said})` : ''}. Try once more; Margin starts afresh. If it fails again, use an API key.`; return draw(); }
-    state = r; let note = ''; try { note = (await tryOut(plan(id)))?.message ?? ''; } catch (e) {
+    state = r; full = ''; let note = ''; try { const e = await tryOut(plan(id)); if (e?.code === 'limit') { full = id; reply = words(e); busy = null; return use(); } note = e?.message ?? ''; } catch (e) {
       if (mine.signal.aborted) return use();
       // The login itself worked. Only when the plan can't be used at all is it given up again.
       if (e.permanent) { state = await app.signOut(id); busy = null; error = `You’re logged in to ${name}, but it can’t be used here. ${e.message}`; return use(); }
@@ -114,7 +121,12 @@ export function account({ $, el, icon, store, toast, lecture, changed }) {
     busy = null; joined = { name, note }; use();
   }
   async function choose(what) { if (app) await take(app.choose(what)); else keep(state.keys, what); }
-  async function leave(id) { joined = null; state = await app.signOut(id); toast(`${PLANS[id]} is disconnected.${state.kept ? ' To finish, also remove Margin in ChatGPT under Settings.' : ''}`); use(); }
+  /** Asks again after the person has changed something at the service. */
+  async function again(id) {
+    const mine = (busy = new AbortController()); mine.id = id; error = ''; draw(); let e; try { e = await tryOut(plan(id)); } catch (x) { e = x; } if (mine.signal.aborted) return;
+    busy = null; full = e?.code === 'limit' ? id : ''; if (full) reply = words(e); if (!e) joined = { name: PLANS[id], note: '' }; else error = full ? `${id === 'openai' ? 'OpenAI' : 'Grok'} still says the limit is reached.` : e.message; use();
+  }
+  async function leave(id) { joined = null; full = error = ''; state = await app.signOut(id); toast(`${PLANS[id]} is disconnected.${state.kept ? ' To finish, also remove Margin in ChatGPT under Settings.' : ''}`); use(); }
 
   /** What goes into the person's Margin account: all keys in their order, on the website with the keys themselves. Null when they should stay in this tab. */
   function portable() { if (fixed || (!app && !remember)) return null; return state.keys.map((k) => { const { site, title, name, models, own } = more(k); return { ...(app ? { ref: k.ref } : { key: k.key }), id: k.id, site, title, name, models, own }; }); }
@@ -157,7 +169,7 @@ export function account({ $, el, icon, store, toast, lecture, changed }) {
     // Without a special agreement, no company lets a website use a person's plan. ChatGPT and Grok allow it to a program on the computer, Margin's app; Claude only on claude.ai. So here every button says where it leads.
     const button = (text, go, props = {}) => el('button', { type: 'button', cls: 'go', disabled: Boolean(busy), textContent: text, on: go, ...props }), quiet = (text, go) => button(text, go, { cls: 'mini' });
     const card = (title, note, ...acts) => el('div', { cls: 'far' }, el('div', {}, el('b', { textContent: title }), el('small', {}, ...[].concat(note))), el('div', { cls: 'acts' }, ...acts.filter(Boolean)));
-    const login = (id, title, wants = []) => { const p = state.plans[id]; return p ? card(title, [state.use === id ? 'In use' : 'Logged in', p.who ? `, ${p.who}` : ''], state.use !== id && button('Use', async () => { await choose(id); joined = null; use(); }), quiet('Disconnect', () => leave(id)))
+    const login = (id, title, wants = []) => { const p = state.plans[id]; return p && full === id ? card(title, id === 'openai' ? ['Logged in, but OpenAI says a usage limit is reached. Look at Margin under App limits in ', out('https://chatgpt.com/settings/usage', 'ChatGPT’s usage settings'), '. If there is plenty left, press Disconnect and log in again: Margin then gets a fresh connection.', reply && el('span', { cls: 'reply', textContent: `OpenAI’s answer: ${reply}` })].filter(Boolean) : 'Logged in, but the limit of your Grok plan is reached. Margin keeps checking.', button(busy?.id === id ? 'Checking…' : 'Check again', () => again(id)), quiet('Disconnect', () => leave(id))) : p ? card(title, [state.use === id ? 'In use' : 'Logged in', p.who ? `, ${p.who}` : ''], state.use !== id && button('Use', async () => { await choose(id); joined = null; use(); }), quiet('Disconnect', () => leave(id)))
       : app ? card(title, ['Log in with your plan.', ...wants], button(busy?.id === id ? 'Waiting…' : 'Log in', () => signIn(id))) : card(title, [`Log in with your plan in Margin’s app${offer?.system ? '' : ', on a Mac or Windows computer'}.`], offer?.system && button(offer.label, () => offer.start(), { disabled: offer.state === 'busy' })); };
     const key = (id, title, note) => card(title, note, button('Add key', () => { pick('keys'); from = id; draw(); }));
     const opened = offer?.state === 'done' ? [el('p', { cls: 'first' }, offer.system === 'win' ? 'Open the downloaded file. If Windows warns you, choose More info, then Run anyway. Then log in there.' : 'Open the downloaded file and drag Margin to Applications. If your Mac refuses to open it, allow it under System Settings, Privacy & Security. Then log in there. ',

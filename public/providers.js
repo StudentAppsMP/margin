@@ -10,7 +10,7 @@ function readResponses(e, out) {
   const r = e.response, u = r?.usage; if (u) { out.in = u.input_tokens ?? 0; out.cached = u.input_tokens_details?.cached_tokens ?? 0; out.out = u.output_tokens ?? 0; }
   if (e.type === 'response.completed') out.end ??= 'ok';
   if (e.type === 'response.incomplete') out.end = r?.incomplete_details?.reason === 'content_filter' ? 'declined' : 'cut';
-  if (e.type === 'response.failed' || e.type === 'error') { const why = r?.error ?? e.error ?? e; out.error = code(why.code) ?? 'down'; out.said = why.message; }
+  if (e.type === 'response.failed' || e.type === 'error') { const why = r?.error ?? e.error ?? e; out.error = code(why.code) ?? 'down'; out.said = why.message; out.own = why.code; }
 }
 /** The language most other services speak. `think`: their own way of keeping the thinking short. */
 const chat = (name, site, keys, looks, wish, think = () => ({})) => ({
@@ -122,7 +122,7 @@ const WORDS = {
   scope: (n) => [`This ${n} key isn’t allowed to ask the models. Create one with all permissions and connect it under Your AI.`, { permanent: true }],
   day: (n) => [`Today’s free requests at ${n} are used up. More come every day; captions carry on.`, { wait: 900000 }],
   odd: (n, said) => [`${n} turned the request down${said ? `: “${said.length > 180 ? `${said.slice(0, 180)}…` : said}”` : '.'}`, {}],
-  limit: (n) => [n === 'Grok' ? 'You’ve reached the limit of your Grok plan. Captions carry on.' : 'You’ve reached a limit of your ChatGPT plan. Look under Usage in ChatGPT’s settings. Captions carry on.', { permanent: true }],
+  limit: (n) => [n === 'Grok' ? 'You’ve reached the limit of your Grok plan. Margin keeps checking; captions carry on.' : 'OpenAI says a usage limit is reached. Margin has its own weekly limit in ChatGPT, even when your plan has plenty left. Raise it there under Settings, Usage, App limits. Captions carry on.', { wait: 300000 }],
   login: (n) => [`You’re not logged in to ${n} any more. Connect it again under Your AI.`, { permanent: true }],
   plan: (n) => [`Your ${n === 'OpenAI' ? 'ChatGPT' : n} plan can’t be used in other apps. Connect an API key instead, under Your AI.`, { permanent: true }],
   model: (n) => [`Your ${n} account can’t use the models Margin needs.`, { permanent: true }],
@@ -134,9 +134,9 @@ const WORDS = {
   down: (n) => [`${n} didn’t answer. Trying again shortly; captions carry on.`, {}],
   cut: (n) => [`${n}’s answer was cut off. Trying again shortly.`, {}],
 };
-export const failure = (kind, name, said) => { const [m, extra] = (WORDS[kind] ?? WORDS.down)(name, said); return Object.assign(new Error(m), { code: kind, ...extra }); };
+export const failure = (kind, name, said) => { const [m, extra] = (WORDS[kind] ?? WORDS.down)(name, said); return Object.assign(new Error(m), { code: kind, said: said ?? '', ...extra }); };
 /** What a service's own error code means here. */
-const code = (c) => ({ insufficient_quota: 'credit', credit_balance_too_low: 'credit', subscription_sharing_usage_limit_exceeded: 'limit', subscription_sharing_usage_unavailable: 'busy', subscription_sharing_user_not_eligible: 'plan', subscription_sharing_user_unavailable: 'busy', subscription_sharing_invalid_user: 'login', subscription_sharing_v2_user_not_eligible: 'plan', invalid_api_key: 'key', signed_out: 'login', plan_limit: 'limit', plan_refused: 'plan', odd: 'odd', offline: 'offline', model_not_found: 'model', missing_scope: 'scope', rate_limit_exceeded: 'busy', unsupported_country_region_territory: 'region' })[c];
+const code = (c) => ({ insufficient_quota: 'credit', credit_balance_too_low: 'credit', subscription_sharing_usage_limit_exceeded: 'limit', subscription_sharing_usage_unavailable: 'busy', subscription_sharing_user_not_eligible: 'plan', subscription_sharing_user_unavailable: 'busy', subscription_sharing_route_not_supported: 'plan', chatpass_v2_scope_not_authorized: 'plan', chatpass_v2_invalid_authorization_context: 'plan', subscription_sharing_invalid_user: 'login', subscription_sharing_v2_user_not_eligible: 'plan', invalid_api_key: 'key', signed_out: 'login', plan_limit: 'limit', plan_refused: 'plan', odd: 'odd', offline: 'offline', model_not_found: 'model', missing_scope: 'scope', rate_limit_exceeded: 'busy', unsupported_country_region_territory: 'region' })[c];
 export function diagnose(status, body = {}) {
   const e = typeof body.error === 'string' ? { message: body.error } : body.error ?? { message: [body.message, body.detail].find((m) => typeof m === 'string') }, said = `${e.message ?? ''} ${JSON.stringify(e.details ?? '')}`, known = code(e.code) ?? code(e.type);
   if ((status === 429 || status === 413) && /PerDay|per day/i.test(said)) return 'day'; if (known) return known;
@@ -167,7 +167,9 @@ export function connect(link, used, get = fetch, now = Date.now) {
   const id = link.provider, p = PROVIDERS[id], name = link.name ?? p.name, M = link.models ?? p.models, base = link.base ?? link.site ?? p.site, own = link.key ? p.head(link.key) : {};
   const instead = {}, plainly = new Set(), resting = {};   // models that stand in for others, models that don't take our settings, models whose limit is reached and until when
   const send = async (path, init) => { try { return await get(base + path, init); } catch (e) { if (init.signal?.aborted) throw e; throw failure('offline', name); } };
-  const refused = async (r) => { const b = await r.json().catch(() => ({})), body = Array.isArray(b) ? b[0] : b; return Object.assign(failure(diagnose(r.status, body), name, [body?.error?.message, body?.error, body?.message, body?.detail].find((m) => typeof m === 'string') ?? ''), { status: r.status }); };
+  /** A plan has neither a key nor credit, so those words would send the person to the wrong place. */
+  const meant = (c, status) => (!link.plan ? c : c === 'credit' ? 'limit' : c === 'key' ? (status === 403 ? 'plan' : 'login') : c);
+  const refused = async (r) => { const b = await r.json().catch(() => ({})), body = Array.isArray(b) ? b[0] : b; return Object.assign(failure(meant(diagnose(r.status, body), r.status), name, [body?.error?.message, body?.error, body?.message, body?.detail].find((m) => typeof m === 'string') ?? ''), { status: r.status, own: body?.error?.code ?? body?.error?.type ?? '' }); };
   async function models(signal) { const r = await send(p.list, { headers: own, signal }); if (!r.ok) throw await refused(r); return p.ids(await r.json()) ?? []; }
   /** The account can't use a model: take the one of its models that comes closest. */
   async function another(model, signal, tried) {
@@ -186,7 +188,7 @@ export function connect(link, used, get = fetch, now = Date.now) {
     try { await events(r.body, (e) => { p.read(e, out); if (out.text.length > shown) { shown = out.text.length; onText?.(out.text); } }); }
     catch (e) { if (signal?.aborted) throw e; out.error ??= 'offline'; }
     finally { if (out.in || out.out) used?.({ provider: id, plan: Boolean(link.plan), task, model, in: out.in, cached: out.cached, out: out.out, usd: link.plan ? 0 : out.usd ?? cost(id, model, out) }); }
-    if (out.error || out.end !== 'ok') throw failure(out.error ?? out.end ?? 'down', name, out.said);
+    if (out.error || out.end !== 'ok') throw Object.assign(failure(meant(out.error) ?? out.end ?? 'down', name, out.said), { own: out.own ?? '' });
     return out.text;
   }
   async function say(what, signal, onText) {
