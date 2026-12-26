@@ -5,17 +5,19 @@ Answers the professor's questions, explains core concepts and corrects the trans
 ## Get it
 
 - **Mac and Windows app:** press **Get the app** on [the website](https://studentappsmp.github.io/margin/). The app isn't signed by Apple or Microsoft, so the first start needs one more step. Windows: **More info**, then **Run anyway**. Mac: open it once, then **System Settings, Privacy & Security, Open Anyway**.
+- **Android app:** open [the website](https://studentappsmp.github.io/margin/) on your phone and press **Get the app**, then open the downloaded Margin.apk and allow the installation. It has the ChatGPT login and keeps listening behind other apps and with the screen off. Needs Android 10 or newer.
+- **iPhone:** in Safari, press **Share**, then **Add to Home Screen**. Apple allows no app from a website, and a ChatGPT plan can't be used there; an API key can.
 - **Website:** open it in Chrome or Edge, on a laptop or a phone. **Install as an app** in the sidebar gives it a window of its own.
 
 ## Your own AI
 
 The transcript works without any account. AI notes, answers and corrections need an AI account of yours, which you connect under **Connect your AI**:
 
-| | Website | Mac and Windows app |
+| | Website | Apps for Android, Mac and Windows |
 | --- | --- | --- |
 | ChatGPT | OpenAI API key | log in with your ChatGPT plan, or an API key |
 | Claude | opens Margin on claude.ai, on your Claude plan, or an API key | the same |
-| Grok | xAI API key | log in with your SuperGrok or X Premium plan, or an API key |
+| Grok | xAI API key | log in with your SuperGrok or X Premium plan (Mac and Windows only), or an API key |
 | Gemini | API key | API key |
 | OpenRouter, Mistral, DeepSeek, Groq, Together AI, Cerebras, Fireworks | API key | API key |
 | any other service that speaks the OpenAI format, also one on your own computer | address and API key | the same |
@@ -146,6 +148,18 @@ npm run dist          # makes the installer for the system you are on
 For GitHub Pages, run `npm run site`, then `node scripts/pages.js`, and push `site/` as the `site` branch.
 
 Pushing a tag such as `v2.0.0` builds the Windows and Mac apps on GitHub and puts them on the Releases page.
+
+### The Android app
+
+`android/` holds a small app that shows the same page as the website. `app/accounts.js`, `app/chatgpt.js` and `app/member.js`, which keep the keys and logins on a computer, run there too, in a second view that is never shown; `android/core/node.js` gives them the few parts of Node they use, on top of `Core.java`.
+
+```
+npm run page-engine
+npm run android            # dist/Margin.apk. Needs ANDROID_HOME and Java 17 or newer
+npm run android -- --test  # one that `node test/android.js` can try on a connected phone or an emulator
+```
+
+Every push to `main` that changes the app builds it on GitHub, tries it on an emulated phone, and leaves the unsigned build in the release `android-build`. Sign that one and put it into the release `android` as `Margin.apk`, which is where the website's button leads. Every version must be signed with the same key, or phones refuse the update. The key is not in this repository: lose it, and everyone has to uninstall before they can update.
 
 ## Credits
 

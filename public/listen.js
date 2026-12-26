@@ -51,7 +51,7 @@ function open() {
 }
 // The recogniser is kept in the browser after the first visit, so it opens from there the next time, also without a connection.
 let shelf = null;
-async function openShelf(name) { try { shelf = await caches.open(name); for (const k of await caches.keys()) if (k.startsWith('margin-engine-') && k !== name) caches.delete(k); } catch { shelf = null; /* not allowed here: the browser's ordinary cache still helps */ } }
+async function openShelf(name) { if (location.hostname === 'appassets.androidplatform.net') return; /* the Android app has it inside */ try { shelf = await caches.open(name); for (const k of await caches.keys()) if (k.startsWith('margin-engine-') && k !== name) caches.delete(k); } catch { shelf = null; /* not allowed here: the browser's ordinary cache still helps */ } }
 async function get(url, keep) {
   const kept = keep && shelf && await shelf.match(url).catch(() => null); if (kept) return kept;
   for (let i = 0; ; i++) {

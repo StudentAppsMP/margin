@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NO_KEY, PROVIDERS, address, connect, cost, diagnose, failure, inOrder, suit } from '../public/providers.js';
 import { Usage, dayOf, money, tokens } from '../public/usage.js';
-import { AppDownload, fetchApp, kindOf, systemOf } from '../public/download.js';
+import { APK, AppDownload, fetchApp, kindOf, systemOf } from '../public/download.js';
 import { brainOf } from '../public/brain.js';
 import { Accounts } from '../app/accounts.js';
 import { Grok } from '../app/grok.js';
@@ -195,7 +195,8 @@ test('the app comes in parts and is only handed over when it is whole', async ()
   await assert.rejects(fetchApp('win', undefined, from(bytes.subarray(6)))); await assert.rejects(fetchApp('win', undefined, from(Buffer.from('XXXXXXXX'))));
   const saved = [], d = new AppDownload({ nav, get: from(bytes.subarray(5)), save: (f) => saved.push(f.name), changed() {} }); await d.start(); assert.deepEqual([d.state, saved], ['done', ['Margin-Setup.exe']]);
   const f = new AppDownload({ nav, get: async () => json(404, {}), save: () => assert.fail(), changed() {} }); await f.start(); assert.equal(f.label, 'Try again');
-  assert.equal(await kindOf({ userAgent: 'Macintosh' }), 'arm'); assert.equal(await kindOf({ userAgent: 'Macintosh', userAgentData: { getHighEntropyValues: async () => ({ architecture: 'x86' }) } }), 'x86'); assert.equal(systemOf({ userAgent: 'iPhone Mobile' }), null);
+  assert.equal(await kindOf({ userAgent: 'Macintosh' }), 'arm'); assert.equal(await kindOf({ userAgent: 'Macintosh', userAgentData: { getHighEntropyValues: async () => ({ architecture: 'x86' }) } }), 'x86'); assert.deepEqual(['iPhone Mobile', 'Linux; Android 16 Mobile', 'KAIOS Mobile'].map((userAgent) => systemOf({ userAgent })), ['ios', 'android', null]);
+  const got = [], phone = new AppDownload({ nav: { userAgent: 'Linux; Android 16 Mobile' }, get: () => assert.fail(), save: (f) => got.push(f.url), changed() {} }); await phone.start(); assert.deepEqual(got, [APK]);
 });
 
 /* ---------- any other service ---------- */

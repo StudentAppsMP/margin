@@ -90,7 +90,7 @@ function polite(sample) {
 }
 async function detect() {
   // Electron and the Claude desktop app have no browser speech service, although it looks as if they had one.
-  const spoken = BrowserSource.available && !/Electron|Claude\//.test(navigator.userAgent) && {};
+  const spoken = BrowserSource.available && !you.app && !/Electron|Claude\//.test(navigator.userAgent) && {};
   if (onClaude) {
     Full.auto = true;
     window.claude.use('downloads').then((d) => { saver = d; });
@@ -101,9 +101,10 @@ async function detect() {
     const a = store.get('asked'); if (a && Date.now() - a.at < 60000 && phase !== 'live') trouble = { title: 'Press Start once more', body: 'If you just allowed the microphone, Margin is ready to listen now.' };
   } else {
     if (!you.app) {
-      const get = new AppDownload({ save: ({ name, blob }) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); },
+      const get = new AppDownload({ save: ({ name, blob, url }) => { if (url) { el('a', { href: url }).click(); return guide(); } const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); },
         changed() { you.offer(get); $('getapp').querySelector('small').textContent = get.state === 'busy' ? get.label : ''; if (get.state === 'done') toast(get.system === 'win' ? 'Open the file. If Windows warns you, choose More info, then Run anyway' : 'Open the file and drag Margin to Applications'); if (get.state === 'failed') toast('The download stopped. Check your connection and try again'); } });
-      you.offer(get); $('getapp').hidden = !get.system; $('getapp').onclick = () => get.start();
+      you.offer(get); const kept = navigator.standalone || matchMedia('(display-mode:standalone)').matches; $('getapp').hidden = !get.system || (get.system === 'ios' && kept); if (get.system === 'ios') $('getapp').querySelector('span').textContent = 'Add to Home Screen';
+      const guide = () => { closeDrawer(); $('phone').dataset.on = get.system; $('phone').showModal(); }; $('getapp').onclick = () => (get.system === 'ios' ? guide() : get.start());
     }
     choices = { page: await hasEngine() && {}, browser: spoken }; chooseEngine();
   }
@@ -310,7 +311,7 @@ function render() {
   $('start').lastChild.textContent = phase === 'paused' ? 'Resume' : phase === 'done' ? `New ${thing()}` : 'Start listening'; $('transcript').querySelector('h2').textContent = phase === 'done' ? 'Transcript' : 'Live transcript';
   $('pause').disabled = phase !== 'live'; $('stop').disabled = !['live', 'paused', 'starting'].includes(phase);
   $('lang').disabled = Boolean(source); $('enginepick').disabled = (busy() && phase !== 'paused') || $('enginepick').options.length < 2; $('ask').disabled = !lecture.segments.length; $('wipe').hidden = !lecture.segments.some((s) => !s.cut);
-  $('privacy').textContent = `${source?.privacy ?? setup.privacy ?? 'Audio is not stored'}. Lectures are saved as text ${cloud?.on ? 'on this device and in your Margin account, in Frankfurt' : you?.app ? 'on this computer only' : 'in this browser only'}.`; renderEngine();
+  $('privacy').textContent = `${source?.privacy ?? setup.privacy ?? 'Audio is not stored'}. Lectures are saved as text ${cloud?.on ? 'on this device and in your Margin account, in Frankfurt' : you?.app ? `on this ${globalThis.marginApp.phone ? 'phone' : 'computer'} only` : 'in this browser only'}.`; renderEngine();
   $('enginehow').textContent = setup.how ?? '';
   const slow = setup.kind === 'dictation' && phase !== 'done'; $('slow').hidden = !slow; $('slow').firstChild.textContent = 'Claude dictation writes in phrases and stops when another app is in front.'; $('faster').hidden = !choices?.page || $('lang').value !== 'en' || phase === 'live';
   $('start').classList.toggle('wait', phase === 'starting'); renderAbout(); renderWait(); renderNotes(); renderTime(); renderAnswer();
@@ -779,8 +780,8 @@ async function download(name, text) {
 }
 
 /* ---------- its own window, without anything around it ---------- */
-// Chrome and Edge can put a website in a window of its own.
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); $('install').hidden = false; $('install').onclick = () => { $('install').hidden = true; e.prompt(); }; });
+// Chrome and Edge can put a website in a window of its own. On Android that is little more than a bookmark, and there is a real app.
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); if (/Android/.test(navigator.userAgent)) return; $('install').hidden = false; $('install').onclick = () => { $('install').hidden = true; e.prompt(); }; });
 async function offerApp(d) {
   if (!d) return;
   if (d.app) { Full.auto = false; try { d.app.dock.setIcon(await appIcon()); } catch { /* it keeps the plain icon */ } return; }

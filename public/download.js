@@ -1,7 +1,9 @@
 // Downloads Margin's app for this computer. The files lie in parts on the project's `downloads` branch, because GitHub takes no file over 100 MB; here they become one file again.
 const AT = 'https://raw.githubusercontent.com/StudentAppsMP/margin/downloads/';
-/** Which system this is: 'win', 'mac', or null for phones and everything else. */
-export const systemOf = (n) => (/iPhone|iPad|Android|Mobile/.test(n.userAgent) || (/Mac/.test(n.userAgent) && n.maxTouchPoints > 1) ? null : /Windows/.test(n.userAgent) ? 'win' : /Mac/.test(n.userAgent) ? 'mac' : null);
+/** The Android app, in one file. GitHub builds it (.github/workflows/android.yml). */
+export const APK = 'https://github.com/StudentAppsMP/margin/releases/download/android/Margin.apk';
+/** Which system this is: 'win', 'mac', 'android', 'ios', or null for everything else. */
+export const systemOf = (n) => (/Android/.test(n.userAgent) ? 'android' : /iPhone|iPad/.test(n.userAgent) || (/Mac/.test(n.userAgent) && n.maxTouchPoints > 1) ? 'ios' : /Mobile/.test(n.userAgent) ? null : /Windows/.test(n.userAgent) ? 'win' : /Mac/.test(n.userAgent) ? 'mac' : null);
 /** Which file fits. Macs since 2020 have Apple's own chip, so that is the guess when the browser doesn't say. */
 export async function kindOf(n) {
   if (systemOf(n) === 'win') return 'win';
@@ -21,8 +23,11 @@ async function* pieces(body) { const r = body.getReader(); for (;;) { const { do
 export class AppDownload {
   state = 'idle'; share = 0;   // state: idle, busy, done or failed
   constructor({ changed, save, nav = navigator, get }) { Object.assign(this, { changed, save, nav, get, system: systemOf(nav) }); }
+  /** Phones don't get the parts: Android's browser downloads the one file itself, and Apple allows no app from a website. */
+  get phone() { return this.system === 'android' || this.system === 'ios'; }
   get label() { return this.state === 'busy' ? `${Math.floor(this.share * 100)}%` : this.state === 'failed' ? 'Try again' : 'Download app'; }
   async start(kind) {
+    if (this.phone) { if (this.system === 'android') this.save({ name: 'Margin.apk', url: APK }); return; }
     if (this.state === 'busy') return; this.state = 'busy'; this.share = 0; this.changed();
     try { this.kind = kind ?? await kindOf(this.nav); this.save(await fetchApp(this.kind, (s) => { const before = this.label; this.share = s; if (this.label !== before) this.changed(); }, this.get)); this.state = 'done'; } catch { this.state = 'failed'; }
     this.changed();

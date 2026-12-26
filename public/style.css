@@ -323,3 +323,4 @@ body.drawer #side{translate:0 0;visibility:visible}body.drawer #scrim{display:bl
 :is([data-phase=live],[data-phase=paused]) #now #copy{font-size:0;gap:0;padding-inline:9px}#dock #ask{flex:1.2}#setter .ctl{flex-wrap:wrap}#setter .ctl .mini{flex:1 1 40%;margin:0}#setter .ctl .go{flex:1 0 100%}}
 /* Four buttons in one row: on a narrow phone the words matter more than the pictures. */
 @media(max-width:480px){#dock :is(#ask,#chatopen)>svg{display:none}#dock #chatopen{padding:0 14px}}
+#phone[data-on=android] .for-ios,#phone[data-on=ios] .for-android{display:none}#phone form>div:not(.ctl){display:grid;gap:12px}#phone ol{list-style:decimal;display:grid;gap:10px;padding-left:1.4em;line-height:1.45}
