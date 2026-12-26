@@ -53,7 +53,7 @@ const box = await core('return ended'); assert.equal(box.email, 'me@stand.in'); 
 await page(`document.getElementById('menu').click(); document.getElementById('youai').click()`); await wait(800); shot('your-ai');
 await page(`[...document.querySelectorAll('#services button')].find((b) => b.textContent === 'Log in').click()`); await until('the browser', () => !front().includes(APP)); await wait(12000); shot('chatgpt-login'); console.log(`    in front: ${front()}`);
 assert.match(sh('dumpsys', 'activity', 'services', APP), /isForeground=true/); assert.ok(sh('dumpsys', 'activity', 'activities').includes('auth.openai.com')); ok('OpenAI’s login opens in the browser');
-await page('await marginApp.cancel()'); await until('Margin in front again', () => front().includes(APP)); await wait(1000); shot('back-again'); ok('Margin comes back to the front afterwards');
+await page('await marginApp.cancel()'); await until('Margin in front again', () => front().includes(APP)); await wait(1000); shot('back-again'); await wait(4000); shot('back-a-little-later'); ok('Margin comes back to the front afterwards');
 await page(`document.querySelectorAll('dialog[open]').forEach((d) => d.close())`);
 
 /* a lecture: real speech goes in where the microphone would be, and Margin goes behind another app */
@@ -64,10 +64,10 @@ const sound = readFileSync(wav).toString('base64');
 await page(`globalThis.sound = ''`); for (let i = 0; i < sound.length; i += 500000) await page(`sound += '${sound.slice(i, i + 500000)}'`);
 await page(`const c = new AudioContext(), b = await c.decodeAudioData(Uint8Array.from(atob(sound), (x) => x.charCodeAt(0)).buffer), real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia = async (o) => { globalThis.mic = await real(o); const out = c.createMediaStreamDestination(), s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(out); s.start(); return out.stream; }; document.getElementById('start').click()`);
-const said = () => page(`return document.getElementById('log').innerText`);
+const said = () => page(`return document.getElementById('transcript').innerText`);
 await until('words', async () => /[a-z]{4}/i.test(await said()), 60); await wait(8000); shot('lecture'); console.log(`    heard: ${(await said()).replace(/\s+/g, ' ').slice(0, 200)}`); ok('it writes down what is said');
 const before = (await said()).length; sh('input', 'keyevent', 'KEYCODE_HOME'); await until('another app in front', () => !front().includes(APP)); sh('cmd', 'statusbar', 'expand-notifications'); await wait(3000); shot('behind-other-apps'); sh('cmd', 'statusbar', 'collapse'); sh('input', 'keyevent', 'KEYCODE_SLEEP'); await wait(45000);
-assert.match(sh('dumpsys', 'activity', 'services', APP), /isForeground=true/); console.log(`    ${sh('dumpsys audio | grep -i "silenced" | tail -2')}`);
+assert.match(sh('dumpsys', 'activity', 'services', APP), /isForeground=true/); console.log(`    recordings: ${sh('dumpsys audio | grep -i "rec \\|silenced" | tail -8')}`);
 const track = await page(`return [mic.getTracks()[0].readyState, mic.getTracks()[0].muted, document.hidden]`); assert.deepEqual(track, ['live', false, true]);
 const after = await said(); assert.ok(after.length > before + 100, `${before} then ${after.length}`); assert.doesNotMatch(after, /missed/i); ok(`it kept listening with the screen off (${before} letters, then ${after.length})`);
 sh('input', 'keyevent', 'KEYCODE_WAKEUP'); sh('wm', 'dismiss-keyguard'); await start(); await wait(2500); shot('back-in-the-lecture');
