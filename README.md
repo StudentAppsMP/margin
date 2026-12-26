@@ -56,6 +56,12 @@ To delete something from a transcript, select the words and press **Delete**, du
 
 Notes, answers and the chat write maths properly: superscripts, fractions, roots, sums and Greek letters. A formula the professor says aloud, such as "U is equal to X squared plus Y", is set as a formula in the transcript once the passage is finished; point at it to read the words. Downloads keep the LaTeX between dollar signs, which Obsidian, Notion and others show as maths.
 
+## Drawings
+
+When a topic is easier to see than to read, the notes draw it: curves such as indifference curves with their budget line, or supply and demand with a tax, bars for amounts that were said, steps, and tables. Formulas worth knowing stand above it, each with what its symbols mean. In the chat, **Draw it** does the same for whatever is being taught. Graphs are sketches unless they carry numbers. The AI only describes a drawing. Margin works out where the curves meet or touch, leaves out a drawing that doesn't add up, and shows bars in the notes only for numbers from the lecture. A drawing can still be wrong, like the rest of the notes. Downloads contain graphs as pictures.
+
+The notes of a topic grow: new key points, formulas and drawings are added below what is already there.
+
 ## Answers and corrections
 
 Misheard words are put right from what the lecture is about, usually within two seconds and while the professor is still talking: in a lecture on Cobb-Douglas, "the YouTube function" becomes "the utility function". Click a corrected word to see or restore what was heard.
@@ -115,12 +121,13 @@ Everyone agrees to the [terms of service](https://studentappsmp.github.io/margin
 | `public/chat.js` | What the chat sends to the AI, and how its answer is read |
 | `public/pick.js` | The menus |
 | `public/maths.js`, `public/maths/` | Finding and setting formulas |
+| `public/figure.js` | Describing, checking and making drawings |
 | `public/alive.js` | The moving start page of each look. It stops during a lecture |
 | `public/settle.js` | Updates a card without rebuilding it, so nothing flickers |
 | `public/quick.js` | Noticing a question, the fast answer, and finding misheard words |
 | `public/insights.js` | The prompt, and the checks on every answer |
 
-Margin asks each service's cheapest model, and keeps what it sends small: about 3,000 tokens for a minute of lecture. The AI is first asked for notes after about 45 finished words, then after about 200 new ones, at most every 70 seconds. It gets the new passages, a short running summary, and the few earlier lines that fit them. Misheard words of the subject are put right at once from the word lists, without any AI. Every 110 words or so the AI reads the new stretch for sense. An explanation that cites a passage that doesn't exist, or a question quoting something the professor never said, is dropped. The models are named at the top of each service in `public/providers.js`.
+Margin asks each service's cheapest model, and keeps what it sends small: about 4,000 tokens for a minute of lecture. The AI is first asked for notes after about 45 finished words, then after about 200 new ones, at most every 70 seconds. It gets the new passages, a short running summary, and the few earlier lines that fit them. Misheard words of the subject are put right at once from the word lists, without any AI. Every 110 words or so the AI reads the new stretch for sense. An explanation that cites a passage that doesn't exist, or a question quoting something the professor never said, is dropped. The models are named at the top of each service in `public/providers.js`.
 
 ## Work on it
 

@@ -239,7 +239,7 @@ test('everything Margin asks for goes to the cheapest model, and stays small', a
   const asked = [], brain = brainOf({ name: 'AI', say: async (q) => { asked.push(q); return '{}'; } }), said = 'word '.repeat(5000), many = Array(200).fill('a term');
   await brain.notes({ summary: said, segments: [{ id: 's1', time: '0:01', text: 'Demand falls.', isNew: true }] }); await brain.answer({ question: 'Why?', recent: said, summary: said }); await brain.proof({ text: 'Demand falls.', before: said, after: said, about: said, known: many, likely: many });
   assert.ok(asked.every((q) => q.tier === 'quick')); const size = (q) => (q.system + q.messages.map((m) => m.content).join('')).length / 4;
-  assert.ok(size(asked[0]) < 2100 && size(asked[1]) < 1100 && size(asked[2]) < 800, asked.map(size).join());
+  assert.ok(size(asked[0]) < 2600 && size(asked[1]) < 1100 && size(asked[2]) < 800, asked.map(size).join());
 });
 test('a ChatGPT plan without the models Margin asks for: one it has is used instead', async () => {
   const asked = [], have = ['gpt-6-sol', 'gpt-5.6-luna', 'codex-auto-review'], get = async (url, o) => { if (url.endsWith('/models')) return json(200, { models: have.map((slug) => ({ slug, visibility: 'list' })) }); const { model } = JSON.parse(o.body); asked.push(model); return have.includes(model) ? ANSWERS.openai('Yes.') : json(400, { detail: `The '${model}' model is not supported when using Codex with a ChatGPT account.` }); };

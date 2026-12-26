@@ -1,7 +1,7 @@
 import { terms } from './agree.js';
 import { front } from './welcome.js';
 import { cut } from './cut.js';
-import { Lecture, Pacer, clock, countWords, courseMarkdown, courseMemory, nameOf } from './lecture.js';
+import { Lecture, Pacer, clock, countWords, courseMarkdown, courseMemory, grow as growNotes, nameOf } from './lecture.js';
 import { Typer } from './typer.js';
 import { PageSource, DictationSource, BrowserSource } from './sources.js';
 import { viewersClaude } from './brain.js';
@@ -13,6 +13,7 @@ import { Ear, LEAVES, distance, readAnswer } from './quick.js';
 import { norm } from './insights.js';
 import { LISTS, MEETING_STARTERS, owner, recap, strike } from './meeting.js';
 import { STARTERS, passages, readChat } from './chat.js';
+import { draw as drawFigure } from './figure.js';
 import { Full, mayAsk } from './full.js';
 import { dress } from './pick.js';
 import * as Study from './study.js';
@@ -508,23 +509,41 @@ const shown = new Set();
 const keyed = (e, k) => { e.dataset.key = k; return e; };
 const concepts = (l) => el('dl', {}, ...l.map((t) => { const isNew = !shown.has(`t${t.term}${lecture.id}`); shown.add(`t${t.term}${lecture.id}`); return keyed(el('div', { cls: isNew ? 'new' : '' }, el('dt', {}, ...setAll(t.term), ' ', ts(t.seg)), el('dd', {}, ...setAll(t.definition)), t.example ? el('dd', { cls: 'eg' }, el('b', { textContent: 'Example ' }), ...setAll(t.example)) : null), `t${t.term}`); }));
 const points = (l) => el('ul', {}, ...l.map((p) => el('li', {}, ...setAll(p.text), ' ', ts(p.seg))));
+/** Formulas to know, each with what it says. */
+const formulas = (l) => el('div', { cls: 'formulas' }, ...l.map((f) => keyed(el('div', {}, formula(`\\displaystyle ${f.tex}`), el('p', {}, ...setAll(f.means), ' ', ts(f.seg))), `f${f.tex}`)));
+/** A drawing, once for wide and once for narrow places. The style sheet shows the one that fits, so nothing is drawn again when the window changes. */
+const sketches = new Map();
+function drawing(f) {
+  const id = JSON.stringify(f), svg = (w) => { const n = document.importNode(new DOMParser().parseFromString(drawFigure(f, w), 'image/svg+xml').documentElement, true); n.setAttribute('class', w > 480 ? 'broad' : 'thin'); n.setAttribute('aria-hidden', 'true'); return n; };
+  let e = sketches.get(id);
+  if (!e) {
+    const cells = (tag, r) => el('tr', {}, ...r.map((c) => el(tag, {}, ...setAll(c))));
+    const body = f.kind === 'steps' ? [el('ol', { cls: f.loop ? 'loop' : '' }, ...f.steps.map((s) => el('li', {}, el('span', {}, ...setAll(s)))))] : f.kind === 'table' ? [el('div', { cls: 'wide' }, el('table', {}, el('thead', {}, cells('th', f.head)), el('tbody', {}, ...f.rows.map((r) => cells('td', r)))))] : [svg(560), svg(340)];
+    e = el('figure', { cls: `figure ${f.kind}` }, el('figcaption', {}, el('b', {}, ...setAll(f.title)), f.kind === 'graph' && !f.numbers ? el('span', { textContent: 'Sketch, not to scale' }) : null), ...body, f.note ? el('p', {}, ...setAll(f.note)) : null);
+    if (!mathsReady()) return e; if (sketches.size > 60) sketches.clear(); sketches.set(id, e);
+  }
+  return e.cloneNode(true);
+}
+const figures = (l) => l.map((f) => { const e = keyed(drawing(f), `g${f.title}`); if (f.seg) (e.querySelector('p') ?? e.appendChild(el('p'))).append(' ', ts(f.seg)); return e; });
 let byHand = false;   // the person asked for new notes, so it is said that they are being written
 function renderInsight() {
   // The first notes appear as they are written. Later ones are put in whole, so that nothing moves while it is being read.
   byHand &&= thinking; const now = lecture.now, d = now ? null : draft, turn = Boolean(d?.moved && now?.topic), notes = [], words = lecture.segments.length > 0;
   // While new notes are being written, show them as far as they are.
-  const n = d ? { topic: d.topic ?? now?.topic, explanation: d.explanation ?? (turn ? null : now?.explanation), points: d.points.length || turn ? d.points : now?.points ?? [] } : now, earlier = [...lecture.topics, ...(turn ? [now] : [])], past = earlier.length;
+  const n = d ? growNotes(turn ? null : now, d) : now, earlier = [...lecture.topics, ...(turn ? [now] : [])], past = earlier.length;
   const mine = [...lecture.terms.filter((t) => (t.topic ?? past) === past), ...(d?.terms ?? [])].reverse();
   const status = byHand ? 'Updating the notes…' : aiTrouble && lecture.now && busy() ? (pacer.brain ? aiTrouble.message : 'No AI connected, so these notes stand still') : lecture.now ? 'AI notes, can be wrong' : '';
   if (meeting()) return renderMinutes(n, earlier, status);
   notes.push(el('header', {}, el('span', { id: 'ai', textContent: status, title: status }), el('button', { cls: 'mini', id: 'update', textContent: 'Update now', disabled: byHand || !words || !pacer.brain, hidden: phase === 'done' && !lecture.unsent(), on: () => { if (!lecture.unsent()) return toast('The notes are up to date'); byHand = true; if (thinking) renderInsight(); pacer.run(lecture, { force: true }); } }), el('button', { cls: 'mini', id: 'copy', disabled: !words, on: () => download(nameOf(lecture), lecture.toMarkdown()) }, icon('down'), 'Download')));
   if (n?.topic) notes.push(el('h2', {}, ...setAll(n.topic.text)));
   if (n?.explanation) notes.push(el('p', { cls: 'lead' }, ...setAll(n.explanation.text), ' ', ts(n.explanation.seg)));
+  if (n?.formulas?.length) notes.push(formulas(n.formulas));
+  if (n?.figures?.length) notes.push(...figures(n.figures));
   if (mine.length) notes.push(el('h3', { textContent: 'Core concepts' }), concepts(mine));
   if (n?.points.length) notes.push(el('h3', { textContent: 'Key points' }), points(n.points));
   if (past) notes.push(el('h3', { textContent: 'Earlier in this lecture' }), ...earlier.map((t, i) => {
     const terms = lecture.terms.filter((x) => x.topic === i);
-    return keep(`topic${i}`, el('details', {}, el('summary', {}, ...setAll(t.topic.text)), t.explanation ? el('p', {}, ...setAll(t.explanation.text), ' ', ts(t.explanation.seg)) : null, terms.length ? concepts(terms) : null, t.points.length ? points(t.points) : null));
+    return keep(`topic${i}`, el('details', {}, el('summary', {}, ...setAll(t.topic.text)), t.explanation ? el('p', {}, ...setAll(t.explanation.text), ' ', ts(t.explanation.seg)) : null, t.formulas?.length ? formulas(t.formulas) : null, ...figures(t.figures ?? []), terms.length ? concepts(terms) : null, t.points.length ? points(t.points) : null));
   }).reverse());
   const bare = !n && !realBrain && !onClaude;
   if (bare) notes.push(el('h2', { textContent: 'Transcript only' }), el('p', { cls: 'empty', textContent: aiTrouble?.message ?? 'The transcript works without an account. AI notes, answers and corrections need an AI account of yours, or an API key from any AI service.' }), el('button', { cls: 'go', id: 'joinus', textContent: 'Connect an account', on: () => you.show() }));
@@ -674,7 +693,8 @@ function closeChat() { body.removeAttribute('data-chat'); $('chatopen').setAttri
 function bubble(m) {
   if (m.you) return el('p', { cls: 'you', textContent: m.text });
   const out = el('div', { cls: 'it' }); let ul = null;
-  for (const { bullet, parts } of readChat(m.text)) {
+  for (const { bullet, parts, figure } of readChat(m.text)) {
+    if (figure) { ul = null; out.append(drawing(figure)); continue; }
     const kids = parts.map((p) => { if (p.m) return formula(p.m, p.block); if (p.b) return el('b', {}, ...setAll(p.b)); if (p.at == null) return p.t; const s = lecture.segments.findLast((x) => Math.floor(x.t) <= p.at); return s ? ts(s.id) : ''; });
     if (bullet) { if (!ul) out.append((ul = el('ul'))); ul.append(el('li', {}, ...kids)); } else { ul = null; out.append(el('p', {}, ...kids)); }
   }

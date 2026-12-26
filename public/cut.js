@@ -1,5 +1,6 @@
 // Deleting parts of a transcript, together with what the notes took from them. No DOM, no network.
 import { norm } from './insights.js';
+import { wordsOf } from './figure.js';
 
 /** Everything beside the transcript that can repeat what was said. */
 const NOTES = ['title', 'auto', 'description', 'summary', 'now', 'topics', 'terms', 'questions', 'answered', 'asked', 'missed', 'retired', 'covered', 'learned', 'sure', 'replies', 'chat', 'actions', 'decisions', 'open'];
@@ -70,8 +71,9 @@ function forget(l, gone, spoken, before) {
   for (const k of ['actions', 'decisions', 'open']) if (l[k]) l[k] = l[k].filter((x) => !bad(x, `${x.text} ${x.who ?? ''} ${x.due ?? ''}`));
   const trim = (n) => {
     n.points = n.points.filter((p) => !bad(p, p.text)); if (n.explanation && bad(n.explanation, n.explanation.text)) n.explanation = null;
+    if (n.formulas) n.formulas = n.formulas.filter((f) => !bad(f, `${f.tex.replace(/\\[A-Za-z]+/g, ' ')} ${f.means}`)); if (n.figures) n.figures = n.figures.filter((f) => !bad(f, wordsOf(f)));
     if (n.topic) { if (repeats(n.topic.text, gone.has(n.topic.seg))) n.topic = null; else if (whole(n.topic.seg)) n.topic.seg = near(n.topic.seg); }
-    return n.topic || n.points.length || n.explanation;
+    return n.topic || n.points.length || n.explanation || n.formulas?.length || n.figures?.length;
   };
   const keep = [], place = l.topics.map((t, i) => { const topic = t.topic; if (!trim(t) && !l.terms.some((x) => x.topic === i)) return null; t.topic ??= { text: 'Notes', seg: near(topic?.seg) }; keep.push(t); return keep.length - 1; });
   const past = l.topics.length; l.topics = keep;
