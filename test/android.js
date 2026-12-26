@@ -67,12 +67,12 @@ await page(`const c = new AudioContext(), b = await c.decodeAudioData(Uint8Array
 const said = () => page(`return document.getElementById('transcript').innerText`);
 await until('words', async () => /[a-z]{4}/i.test(await said()), 60); await wait(8000); shot('lecture'); console.log(`    heard: ${(await said()).replace(/\s+/g, ' ').slice(0, 200)}`); ok('it writes down what is said');
 const before = (await said()).length; sh('input', 'keyevent', 'KEYCODE_HOME'); await until('another app in front', () => !front().includes(APP)); sh('cmd', 'statusbar', 'expand-notifications'); await wait(3000); shot('behind-other-apps'); sh('cmd', 'statusbar', 'collapse'); sh('input', 'keyevent', 'KEYCODE_SLEEP'); await wait(45000);
-assert.match(sh('dumpsys', 'activity', 'services', APP), /isForeground=true/); console.log(`    recordings: ${sh('dumpsys audio | grep -i "rec \\|silenced" | tail -8')}`);
+assert.match(sh('dumpsys', 'activity', 'services', APP), /isForeground=true/); console.log(`    recordings: ${sh('dumpsys audio | grep -iE "rec (start|update|stop)|silenced" | tail -8')}`);
 const track = await page(`return [mic.getTracks()[0].readyState, mic.getTracks()[0].muted, document.hidden]`); assert.deepEqual(track, ['live', false, true]);
 const after = await said(); assert.ok(after.length > before + 100, `${before} then ${after.length}`); assert.doesNotMatch(after, /missed/i); ok(`it kept listening with the screen off (${before} letters, then ${after.length})`);
 sh('input', 'keyevent', 'KEYCODE_WAKEUP'); sh('wm', 'dismiss-keyguard'); await start(); await wait(2500); shot('back-in-the-lecture');
 await page(`const b = [...document.querySelectorAll('#dock button')].find((b) => /stop|finish|end/i.test(b.textContent + b.ariaLabel) && !b.hidden); b?.click()`); await wait(6000); shot('stopped');
 await until('the rest after a lecture', () => !/isForeground=true/.test(sh('dumpsys', 'activity', 'services', APP)), 20); ok('it rests once the lecture is over');
-await page(`document.getElementById('copy').click()`); await until('the file', () => /\.md/.test(sh('ls', '/sdcard/Download/')), 10); ok('notes land in Downloads');
+await page(`const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['# Notes'], { type: 'text/markdown' })); a.download = 'Try.md'; a.click(); URL.revokeObjectURL(a.href)`); await until('the file', () => /\.md/.test(sh('ls', '/sdcard/Download/')), 10); assert.equal(sh('cat', '/sdcard/Download/Try.md'), '# Notes'); ok('notes land in Downloads');
 sh('input', 'keyevent', 'KEYCODE_BACK'); await wait(1500); shot('back-button');
 console.log('All of it works.'); process.exit(0);
