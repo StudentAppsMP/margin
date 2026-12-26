@@ -36,6 +36,10 @@ test('bars only show numbers that were said', () => {
   assert.ok(cleanFigure(b, 'Italy has forty-two percent and Spain 7.5 percent')); assert.equal(cleanFigure(b, 'Italy has forty percent'), null); assert.ok(cleanFigure(b));
   const n = numbersIn('one hundred and twenty, three thousand five hundred, 1,250 and 3,5 or twenty five'); for (const x of [120, 3500, 1250, 3.5, 25]) assert.ok(n.has(x), String(x));
 });
+test('numbers on the axes only when they come from the lecture', () => {
+  const f = (y) => ({ kind: 'graph', title: 'F', numbers: true, x: ['x', -3, 3], y: ['y', -5, 5], curves: [{ name: 'f', y }] });
+  assert.equal(cleanFigure(f('x^3-3x'), 'take x cubed minus three x').numbers, true); assert.equal(cleanFigure(f('x+2'), 'demand falls').numbers, false); assert.equal(cleanFigure(f('sin(x)'), 'the sine').numbers, true);
+});
 test('the picture is whole, and carries nothing dangerous', () => {
   const s = draw(cleanFigure(bundle('16/x', { title: '<script>', curves: [{ name: '<img onerror=x>"', y: '16/x' }, { name: 'U_2', y: '8-x' }], marks: [] }))); assert.ok(!/<img|NaN|Infinity|undefined/.test(s)); assert.match(s, /<tspan dy="4"/);
   const text = figureMarkdown(cleanFigure(bundle()), (t) => t); assert.match(text, /!\[The best bundle\]\(data:image\/svg\+xml;base64,/);
@@ -62,9 +66,10 @@ test('a drawing that is wrong goes back once with the reason, and the notes come
   const tax = (area, touch) => ({ kind: 'graph', title: 'A tax', x: ['Quantity', '0', '10'], y: ['Price', 0, 10], curves: [{ name: 'Demand', y: '10-x' }, { name: 'Supply', y: 'x' }, { name: 'Supply with tax', y: 'x+2' }], marks: [{ name: 'New', on: ['Demand', 'Supply with tax'], ...(touch && { touch }) }, { name: 'Old', on: ['Demand', 'Supply'] }], areas: [area], note: 'See the triangle.' });
   const wrong = tax({ name: 'Deadweight loss', between: ['Demand', 'Supply with tax'], from: 2, to: 6 }, true), right = tax({ name: 'Deadweight loss', between: ['Demand', 'Supply'], from: 'New', to: 'Old' });
   const run = async (second) => { const asked = [], r = await brainOf({ name: 'AI', async say(q) { asked.push(q); if (asked.length === 1) return JSON.stringify({ explanation: { text: 'E', seg: 's1' }, figure: wrong }); if (second instanceof Error) throw second; return JSON.stringify(second); } }).notes(said); return { r, asked }; };
-  const good = await run(right); assert.equal(good.asked.length, 2); assert.match(good.asked[1].messages[0].content, /cross inside the area/); assert.equal(good.r.figure.areas.length, 1); near(plan(good.r.figure).marks[0].x, 4);
+  const good = await run(right); assert.equal(good.asked.length, 2); assert.match(good.asked[1].messages[0].content, /must begin and end at marks/); assert.equal(good.r.figure.areas.length, 1); near(plan(good.r.figure).marks[0].x, 4);
   for (const bad of [new Error('busy'), { kind: 'none' }, wrong]) { const { r } = await run(bad); assert.equal(r.explanation.text, 'E'); assert.deepEqual(r.figure.areas, []); assert.equal(r.figure.note, ''); }
   const lost = []; cleanFigure(tax({ name: 'Deadweight loss', between: ['Demand', 'Supply with tax'], from: 0, to: 'New' }), undefined, (t) => lost.push(t)); assert.match(lost[0], /wrong place/);
+  const guessed = plan(cleanFigure(tax({ name: 'Deadweight loss', between: ['Demand', 'Supply'], from: 1, to: 2 }))).areas[0].top; near(guessed[0][0], 4); near(guessed.at(-1)[0], 5);
   const letters = []; cleanFigure({ ...bundle('U/x') }, undefined, (t) => letters.push(t)); assert.match(letters[0], /"U\/x" is not a formula/);
   const none = []; assert.equal(cleanFigure({ kind: 'none' }, '', (t) => none.push(t)), null); assert.equal(none.length, 0);
 });

@@ -8,7 +8,7 @@ export const FIGURES = `A drawing is one JSON object of one of these kinds:
 {"kind":"bars","title":"","unit":"%","bars":[["name",12]],"note":""}
 {"kind":"steps","title":"","steps":["",""],"loop":false,"note":""}
 {"kind":"table","title":"","head":["",""],"rows":[["",""]],"note":""}
-- graph: any curves, also conceptual ones such as supply and demand. "y" is a formula with numbers and the letter x only, with + - * / ^ ( ) sqrt ln exp sin cos: "8-x", never "(I-P*x)/Q". A vertical line has "x":5 instead of "y". Up to 5 curves, named as in the lecture, with indices as U_1. Draw indifference curves and isoquants as a family of three. Choose formulas that give the right shape and fill the axes.
+- graph: any curves, also conceptual ones such as supply and demand. "y" is a formula with numbers and the letter x only, with + - * / ^ ( ) sqrt ln exp sin cos: "8-x", never "(I-P*x)/Q". A vertical line has "x":5 instead of "y". Up to 5 curves, named as in the lecture, with indices as U_1. Draw indifference curves and isoquants as a family of three. A normal distribution is "8*exp(-(x-5)^2/2)", a narrower one "8*exp(-(x-5)^2/0.5)". Choose formulas that give the right shape and fill the axes.
 - marks: a point where two curves meet. Name both in "on" and Margin finds the place. Add "touch":true only for a tangency, where a bent curve touches without crossing. A point on one curve, straight above or below another mark, has one name in "on" and "x":"name of that mark". "axis": its names on the two axes, or leave it out.
 - areas: a shaded part between two curves, or a curve and "axis", such as a surplus, "from" and "to" being marks. The curves must not cross inside it. The deadweight loss of a tax lies between demand and the old supply, from the new equilibrium to the old one. Leave out marks and areas that aren't needed.
 - numbers: true only when the figures on the axes come from the lecture or from a mathematical function.
@@ -110,10 +110,13 @@ export function plan(g, tell = () => {}) {
   for (const a of g.areas) {
     const [p, q] = a.between.map((n) => (/^(?:the )?(?:x )?(?:axis|0|zero)$/i.test(n) ? { f: () => Math.max(0, y0) } : find(n))); if (!p?.f || !q?.f) { tell(`the area "${a.name}" is not between two curves of the graph`); continue; }
     const end = (v) => { const m = typeof v === 'string' && meets.find((k) => same(k.name) === same(v) || (k.axis[0] && same(k.axis[0]) === same(v))); if (m) return m.x; const n = num(v); if (n == null) return null; const near = meets.find((k) => Math.abs(k.x - n) < (x1 - x0) * 0.05); return near ? near.x : Math.min(x1, Math.max(x0, n)); };
-    const from = end(a.from), to = end(a.to); if (from == null || to == null || to - from < (x1 - x0) * 0.02) { tell(`the area "${a.name}" has no width`); continue; }
+    let from = end(a.from), to = end(a.to); const dead = /dead.?weight|harberger|secca|peso morto|wohlfahrtsverlust/i.test(a.name), held = (v) => v - x0 < (x1 - x0) * 0.02 || x1 - v < (x1 - x0) * 0.02 || meets.some((k) => k.x === v) || curves.some((c) => c.x != null && Math.abs(c.x - v) < (x1 - x0) * 0.05);
+    // Places guessed as numbers often miss the points they mean. A lost triangle lies between the two equilibria; any other area goes back.
+    if (from != null && to != null && !held(from) && !held(to) && meets.length) { const [l, h] = meets.map((k) => k.x).sort((s, t) => s - t); if (dead && meets.length === 2 && Math.abs(p.f(h) - q.f(h)) < (y1 - y0) * 0.01) [from, to] = [l, h]; else { tell(`the area "${a.name}" must begin and end at marks or at the edge of the graph`); continue; } }
+    if (from == null || to == null || to - from < (x1 - x0) * 0.02) { tell(`the area "${a.name}" has no width`); continue; }
     const at = Array.from({ length: 61 }, (_, i) => from + ((to - from) * i) / 60).filter((x) => Number.isFinite(p.f(x)) && Number.isFinite(q.f(x))); if (at.length < 3) continue;
     // The most common slip in the most common graph: the lost triangle never begins at a quantity of zero.
-    if (/dead.?weight|harberger|secca|peso morto|wohlfahrtsverlust/i.test(a.name) && from - x0 < (x1 - x0) * 0.02) { tell(`the area "${a.name}" is in the wrong place: it lies between demand and the old supply, from the new equilibrium to the old one`); continue; }
+    if (dead && from - x0 < (x1 - x0) * 0.02) { tell(`the area "${a.name}" is in the wrong place: it lies between demand and the old supply, from the new equilibrium to the old one`); continue; }
     // An area whose edges cross would be two areas, and at least one of them the wrong one.
     const gaps = at.map((x) => p.f(x) - q.f(x)), most = Math.max(...gaps.map(Math.abs)); if (Math.max(...gaps) > most * 0.05 && Math.min(...gaps) < -most * 0.05) { tell(`the curves cross inside the area "${a.name}"`); continue; }
     areas.push({ name: a.name, top: at.map((x) => [x, p.f(x)]), low: at.map((x) => [x, q.f(x)]) });
@@ -135,6 +138,8 @@ export function numbersIn(t) {
   shut(); return out;
 }
 
+/** Numbers on the axes are only shown when those of the curves were said, so that made-up ones aren't taken for the professor's. */
+function real(curves, said) { if (said == null) return true; const used = curves.flatMap((c) => String(c.y ?? c.x).match(/\d+\.?\d*|\.\d+/g) ?? []).map(Number).filter((n) => n && n !== 1), known = numbersIn(said.replace(/squared/gi, ' 2 ').replace(/cubed/gi, ' 3 ')); return used.filter((n) => known.has(n)).length * 2 >= used.length; }
 /** Keeps a description only if it can be drawn. `said`: what was said, when bars may only show numbers from it. `tell` hears what is wrong with it, in words the AI can act on. */
 export function cleanFigure(raw, said, tell = () => {}) {
   if (!raw || typeof raw !== 'object') return null; const title = text(raw.title, 90), note = text(raw.note, 260), kind = raw.kind; if (!title) { if (['graph', 'bars', 'steps', 'table'].includes(kind)) tell('it has no title'); return null; }
@@ -143,7 +148,7 @@ export function cleanFigure(raw, said, tell = () => {}) {
     const curves = list(raw.curves, 5).map((c, i) => { const v = c?.y == null ? num(c?.x) : null, f = typeof c?.y === 'number' ? String(c.y) : text(c?.y, 121); return { name: text(c?.name, 40) || `Curve ${i + 1}`, ...(v != null ? { x: v } : { y: f }) }; });
     const marks = list(raw.marks, 5).map((m) => ({ name: text(m?.name, 40), on: list(typeof m?.on === 'string' ? [m.on] : m?.on, 2).map((n) => text(n, 40)).filter(Boolean), ...(num(m?.x) != null ? { x: num(m.x) } : text(m?.x, 40) ? { x: text(m.x, 40) } : {}), ...(m?.touch === true ? { touch: true } : {}), axis: [text(m?.axis?.[0], 8), text(m?.axis?.[1], 8)] }));
     const areas = list(raw.areas, 3).map((a) => ({ name: text(a?.name, 40), between: list(a?.between, 2).map((n) => text(n, 40)), from: a?.from, to: a?.to })).filter((a) => a.name && a.between.length === 2 && [a.from, a.to].every((v) => typeof v === 'number' || (typeof v === 'string' && v.length < 41)));
-    const g = { kind, title, x, y, curves, marks, areas, numbers: raw.numbers === true, note }; if (!curves.length) { tell('it has no curves'); return null; }
+    const g = { kind, title, x, y, curves, marks, areas, numbers: raw.numbers === true && real(curves, said), note }; if (!curves.length) { tell('it has no curves'); return null; }
     // A drawing without its marks still teaches something, but its note may speak of them.
     try {
       const p = plan(structuredClone(g), tell); if (p) return p.areas.length === areas.length ? { ...g, numbers: p.numbers } : { ...g, numbers: p.numbers, areas: areas.filter((a) => p.areas.some((k) => k.name === a.name)), note: '' };
