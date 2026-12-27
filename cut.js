@@ -3,7 +3,7 @@ import { norm } from './insights.js';
 import { wordsOf } from './figure.js';
 
 /** Everything beside the transcript that can repeat what was said. */
-const NOTES = ['title', 'auto', 'description', 'summary', 'now', 'topics', 'terms', 'questions', 'answered', 'asked', 'missed', 'retired', 'covered', 'learned', 'sure', 'replies', 'chat', 'actions', 'decisions', 'open'];
+const NOTES = ['title', 'auto', 'description', 'summary', 'now', 'topics', 'terms', 'questions', 'answered', 'asked', 'missed', 'retired', 'covered', 'learned', 'sure', 'replies', 'chat', 'actions', 'decisions', 'open', 'voices'];
 const PLAIN = new Set('about above after again also although always another because been before being below between both came come could does doing done down each even every from gets give goes going gone have having here into itself just keep kind know last less like little look made make many maybe mean more most much must need never next okay only other over part people quite really right said same says should show since some something still such sure take tell than that their them then there these they thing things think this those though through time today under until very want well went were what when where which while will with without word words would your yours'.split(' '));
 const words = (t) => norm(t).split(' ').filter(Boolean);
 const clone = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
@@ -14,8 +14,9 @@ function take(s, from, to) {
   s.text = [...all.slice(0, from), ...all.slice(to)].join(' '); s.count -= n; s.closed = true;
   s.low = s.low.filter((p) => p < from || p >= to).map(move);
   if (s.fixes) s.fixes = s.fixes.filter((f) => f.i + f.n <= from || f.i >= to).map((f) => ({ ...f, i: move(f.i) }));
-  for (const k of ['sent', 'read']) if (s[k] > from) s[k] = Math.max(from, s[k] - n);
-  if (!s.count) { s.cut = true; s.text = ''; s.low = []; delete s.fixes; delete s.unclear; delete s.gap; }
+  if (s.at) s.at.splice(from, n); if (s.who) { s.who = s.who.map(([p, id]) => [p >= to ? p - n : Math.min(p, from), id]).filter(([p], k, a) => p < s.count && p !== a[k + 1]?.[0]); if (!s.who.length) delete s.who; }
+  for (const k of ['sent', 'proof']) if (s[k] > from) s[k] = Math.max(from, s[k] - n);
+  if (!s.count) { s.cut = true; s.text = ''; s.low = []; delete s.at; delete s.who; delete s.fixes; delete s.unclear; delete s.gap; }
   return out;
 }
 

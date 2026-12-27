@@ -10,6 +10,7 @@ const PAUSE = 0.15;    // seconds of quiet after which the last words are fetche
 const LONG = 0.5;      // seconds of quiet that no speaker leaves in the middle of a phrase
 let voice = null;     // how loud the room and the speaker are, and how long it has been quiet
 let rec, stream, ahead = [], turn = 0, tail = null, heard = 0, newest, cost = 0, settled = 0, shown = '', held = [], ending = false;
+let base = 0, voices = null;   // when the present stream began, in seconds of sound, and a line to the worker that tells voices apart
 
 async function load() {
   const parts = await (await get('engine/parts.json')).json(), model = parts.filter((p) => p.name !== 'runtime'), total = model.reduce((n, p) => n + p.size, 0), files = {}, at = new Map();
@@ -46,7 +47,7 @@ async function load() {
  * show the newest words earlier. Only the first one settles anything.
  */
 function open() {
-  stream = rec.createStream(); settled = 0; shown = ''; newest = null; tail = null; voice = { floor: 1, peak: 0, quiet: 0, spoke: 0 };
+  stream = rec.createStream(); base = heard; settled = 0; shown = ''; newest = null; tail = null; voice = { floor: 1, peak: 0, quiet: 0, spoke: 0 };
   ahead = Array.from({ length: EXTRA }, (_, i) => { const s = rec.createStream(); s.acceptWaveform(16000, new Float32Array(STEP * (i + 1) / (EXTRA + 1))); return s; });
 }
 // The recogniser is kept in the browser after the first visit, so it opens from there the next time, also without a connection.
@@ -61,9 +62,9 @@ async function get(url, keep) {
 }
 
 /** Joins the recogniser's pieces into words, each with how sure it was. */
-function words({ tokens, ys_probs: p }) {
-  const out = []; tokens.forEach((t, i) => { if (/^[\s▁]/.test(t) || !out.length) out.push({ w: '', p: 0, n: 0 }); const o = out.at(-1); o.w += t.replace(/[\s▁]/g, ''); if (/[\p{L}\p{N}]/u.test(t)) { o.p += p[i] ?? 0; o.n++; } });
-  return out.filter((o) => o.w).map((o) => ({ w: o.w, c: o.n && o.p / o.n < UNSURE ? 0.2 : 1 }));
+function words({ tokens, ys_probs: p, timestamps: at, start_time: from = 0 }) {
+  const out = []; tokens.forEach((t, i) => { if (/^[\s▁]/.test(t) || !out.length) out.push({ w: '', p: 0, n: 0, t: base + from + (at?.[i] ?? 0) }); const o = out.at(-1); o.w += t.replace(/[\s▁]/g, ''); if (/[\p{L}\p{N}]/u.test(t)) { o.p += p[i] ?? 0; o.n++; } });
+  return out.filter((o) => o.w).map((o) => ({ w: o.w, c: o.n && o.p / o.n < UNSURE ? 0.2 : 1, t: o.t }));
 }
 const bare = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 /** What the most recent pass has heard beyond the first: found by the last two whole words they share. */
@@ -103,7 +104,7 @@ const read = (s) => { let any = false; while (rec.isReady(s)) { rec.decode(s); a
 function hear(pcm) {
   if (!rec) return held.push(pcm);
   const f = new Float32Array(pcm.length); for (let i = 0; i < f.length; i++) f[i] = pcm[i] / 32768;
-  const t = performance.now(), pause = paused(f); heard += f.length / 16000; stream.acceptWaveform(16000, f);
+  voices?.postMessage(f.slice()); const t = performance.now(), pause = paused(f); heard += f.length / 16000; stream.acceptWaveform(16000, f);
   const main = read(stream); let extra = false; if (main) newest = null;
   for (const a of ahead) { a.acceptWaveform(16000, f); if (read(a)) { newest = a; extra = true; } }
   if (pause === 'short') fetchTail();
@@ -116,5 +117,5 @@ function finish() { if (!rec) { ending = true; return; } hear(new Int16Array(320
 
 // The sound comes straight from the audio thread, so nothing depends on the page being in front.
 const listen = ({ data }) => { if (data.pcm) hear(new Int16Array(data.pcm)); };
-onmessage = ({ data, ports }) => { if (data === 'finish') finish(); else if (data === 'port') { ports[0].onmessage = listen; } else listen({ data }); };
+onmessage = ({ data, ports }) => { if (data === 'finish') finish(); else if (data === 'voices') { voices = ports[0] ?? null; voices?.postMessage({ from: heard }); } else if (data === 'port') { ports[0].onmessage = listen; } else listen({ data }); };
 load().then(() => { postMessage({ type: 'ready' }); const h = held; held = []; h.forEach(hear); if (ending) finish(); }, (e) => postMessage({ type: 'failed', message: String(e?.message ?? e) }));
