@@ -9,12 +9,15 @@
 <meta name="description" content="Live captions, instant answers and plain explanations, while the lecture is still going.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Margin">
 <link rel="apple-touch-icon" href="icon-touch.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b2621">
 <link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="welcome.css">
 <link rel="modulepreload" href="app.js">
 <link rel="modulepreload" href="lecture.js">
 <link rel="modulepreload" href="insights.js">
@@ -32,13 +35,16 @@
 <link rel="modulepreload" href="run.js">
 <link rel="modulepreload" href="full.js">
 <link rel="modulepreload" href="chat.js">
+<link rel="modulepreload" href="meeting.js">
 <link rel="modulepreload" href="cut.js">
 <link rel="modulepreload" href="pick.js">
 <link rel="modulepreload" href="settle.js">
 <link rel="modulepreload" href="maths.js">
+<link rel="modulepreload" href="figure.js">
 <link rel="modulepreload" href="study.js">
 <link rel="modulepreload" href="terms.js">
 <link rel="modulepreload" href="agree.js">
+<link rel="modulepreload" href="welcome.js">
 <link rel="modulepreload" href="alive.js">
 <script src="look.js"></script>
 </head>
@@ -73,13 +79,52 @@
 <symbol id="i-cap" viewBox="0 0 24 24"><path d="M12 5 2.500 9.500 12 14l9.500-4.500ZM6.500 11.500V16c1.500 1.500 3.300 2.200 5.500 2.200s4-.7 5.500-2.200v-4.500M21.500 9.500V15"/></symbol>
 <symbol id="i-you" viewBox="0 0 24 24"><circle cx="12" cy="8.500" r="4"/><path d="M4.500 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></symbol>
 <symbol id="i-aa" viewBox="0 0 24 24"><path d="M3 18.500 8.300 5.500l5.300 13M4.900 14h6.800M14.800 18.500l3.100-7.700 3.100 7.700M15.900 15.900h4"/></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.300"/><path d="M3 19c.5-3.300 2.900-5 6-5s5.500 1.700 6 5M15.500 6a3 3 0 0 1 0 5.800M17.500 14.300c2 .6 3.200 2.200 3.500 4.700"/></symbol>
 </defs></svg>
+
+<div id="welcome" tabindex="-1">
+  <header class="wtop"><span class="wmark"><img src="icon.svg" alt="" width="34" height="34"><b>Margin</b></span><button type="button" class="enter-margin wquiet">Open Margin</button></header>
+  <section class="whero">
+    <h1>Follow the lecture, even when you lose the thread.</h1>
+    <div><p>Margin writes down what the professor says and puts the explanations beside it, while the lecture is still going.</p>
+    <div class="wgo"><button type="button" class="enter-margin wmain">Open Margin</button><button type="button" class="app-offer wquiet" hidden></button></div>
+    <p class="wsmall">Free. The transcript works without an account.</p></div>
+  </section>
+  <section class="wsheet" aria-label="An example: what a lecture on consumer choice looks like in Margin">
+    <div class="whead"><span>What the professor says</span><span>What Margin writes in the margin</span></div>
+    <div class="wrow"><p><time>10:04</time>An indifference curve joins all bundles that give the same <mark>utility</mark>.</p><aside><b>Put right</b><p>It sounded like “YouTube”. In a lecture on consumer choice, the word is utility.</p></aside></div>
+    <div class="wrow"><p><time>10:06</time>Its slope is the marginal rate of substitution, the marginal utility of X over that of Y.</p><aside><b>Core concept</b><p>How much of one good you would give up for one more of the other.</p><math display="block"><mrow><mi>MRS</mi><mo>=</mo><mfrac><msub><mi>MU</mi><mi>x</mi></msub><msub><mi>MU</mi><mi>y</mi></msub></mfrac></mrow></math></aside></div>
+    <div class="wrow"><p><time>10:07</time>The best bundle is where the budget line just touches the highest curve it can reach.</p><aside><b>Drawn for you</b><svg class="wfig" role="img" aria-label="Three indifference curves. The budget line touches the middle one at the best choice." xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 270" width="352" height="270" font-family="var(--text,Segoe UI,system-ui,sans-serif)" fill="none" stroke="none"><path d="M46 26V226M46 226H326" stroke="var(--line,#a3a39b)" stroke-width="1.5"/><path d="M46 149.2H155.6V226" stroke="var(--soft,#43464b)" stroke-width="1.2" stroke-dasharray="5 4" stroke-opacity=".8"/><path d="M70.7 34L75.7 66.5L81.4 92.2L87.1 110.8L92.8 124.8L98.5 135.8L104.2 144.7L109.9 151.9L115.6 158L121.4 163.2L127.1 167.6L132.8 171.4L138.5 174.8L144.2 177.8L149.9 180.4L155.6 182.8L161.3 184.9L167 186.9L172.7 188.6L178.4 190.2L184.1 191.7L189.9 193.1L195.6 194.3L201.3 195.5L207 196.6L212.7 197.6L218.4 198.5L224.1 199.4L229.8 200.2L235.5 201L241.2 201.7L246.9 202.4L252.6 203.1L258.4 203.7L264.1 204.3L269.8 204.8L275.5 205.4L281.2 205.9L286.9 206.3L292.6 206.8L298.3 207.2L304 207.6L309.7 208L315.4 208.4L320 208.7" stroke="var(--c1,#257de0)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M89.8 34L95.1 54.5L100.8 72.4L106.5 86.9L112.2 98.9L117.9 109L123.6 117.6L129.3 125L135.1 131.5L140.8 137.2L146.5 142.2L152.2 146.7L157.9 150.8L163.6 154.4L169.3 157.7L175 160.8L180.7 163.5L186.4 166.1L192.1 168.4L197.8 170.6L203.5 172.6L209.3 174.4L215 176.2L220.7 177.8L226.4 179.3L232.1 180.8L237.8 182.1L243.5 183.4L249.2 184.6L254.9 185.7L260.6 186.8L266.3 187.8L272 188.8L277.8 189.7L283.5 190.6L289.2 191.4L294.9 192.2L300.6 192.9L306.3 193.7L312 194.4L317.7 195L320 195.3" stroke="var(--c1,#257de0)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M114.5 34L119.1 46L124.8 59L130.5 70.3L136.2 80.2L141.9 88.9L147.6 96.6L153.3 103.4L159 109.6L164.7 115.2L170.4 120.3L176.2 124.9L181.9 129.2L187.6 133.1L193.3 136.7L199 140L204.7 143.1L210.4 146L216.1 148.7L221.8 151.2L227.5 153.5L233.2 155.8L238.9 157.8L244.7 159.8L250.4 161.6L256.1 163.4L261.8 165L267.5 166.6L273.2 168.1L278.9 169.5L284.6 170.9L290.3 172.2L296 173.4L301.7 174.6L307.4 175.7L313.2 176.8L318.9 177.8L320 178" stroke="var(--c1,#257de0)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 72.4L51.7 76.4L57.4 80.4L63.1 84.4L68.8 88.4L74.5 92.4L80.3 96.4L86 100.4L91.7 104.4L97.4 108.4L103.1 112.4L108.8 116.4L114.5 120.4L120.2 124.4L125.9 128.4L131.6 132.4L137.3 136.4L143 140.4L148.8 144.4L154.5 148.4L160.2 152.4L165.9 156.4L171.6 160.4L177.3 164.4L183 168.4L188.7 172.4L194.4 176.4L200.1 180.4L205.8 184.4L211.5 188.4L217.3 192.4L223 196.4L228.7 200.4L234.4 204.4L240.1 208.4L245.8 212.4L251.5 216.4L257.2 220.4L262.9 224.4L265.2 226" stroke="var(--c2,#f47230)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="155.6" cy="149.2" r="5" fill="var(--ink,#0c0d0e)" stroke="var(--fig,#fff)" stroke-width="2"/><text x="179.6" y="121.7" font-size="13" font-weight="600" fill="var(--ink,#0c0d0e)" stroke="var(--fig,#fff)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">Best choice</text><text x="155.6" y="243" font-size="13" fill="var(--ink,#0c0d0e)" text-anchor="middle">X*</text><text x="39" y="154.2" font-size="13" fill="var(--ink,#0c0d0e)" text-anchor="end">Y*</text><text x="327" y="211.7" font-size="13" font-weight="600" fill="var(--ink,#0c0d0e)" stroke="var(--fig,#fff)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">U<tspan dy="4" font-size=".76em">1</tspan><tspan dy="-4">​</tspan></text><text x="327" y="198.3" font-size="13" font-weight="600" fill="var(--ink,#0c0d0e)" stroke="var(--fig,#fff)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">U<tspan dy="4" font-size=".76em">2</tspan><tspan dy="-4">​</tspan></text><text x="327" y="181" font-size="13" font-weight="600" fill="var(--ink,#0c0d0e)" stroke="var(--fig,#fff)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">U<tspan dy="4" font-size=".76em">3</tspan><tspan dy="-4">​</tspan></text><text x="261.2" y="216.6" font-size="13" font-weight="600" fill="var(--ink,#0c0d0e)" stroke="var(--fig,#fff)" stroke-width="4" stroke-linejoin="round" paint-order="stroke" text-anchor="end">Budget line</text><text x="4" y="15" font-size="13" fill="var(--soft,#43464b)">Good Y</text><text x="326" y="264" font-size="13" fill="var(--soft,#43464b)" text-anchor="end">Good X</text></svg></aside></div>
+    <div class="wrow wyes"><p><time>10:09</time>So what happens to the optimum when income rises?</p><aside><b>Answer</b><p class="wbig">The budget line shifts outwards, so the consumer reaches a higher curve.</p></aside></div>
+    <div class="wrow"><p><time>10:11</time>We’ll assume that both goods are normal, and go on.</p><aside><b>Best question to ask now</b><p class="wbig">Would they still buy more of both if one good were inferior?</p></aside></div>
+  </section>
+  <section class="wpart"><h2>After the lecture</h2><dl>
+    <div><dt>Everything is kept</dt><dd>Transcript, notes, questions and answers, sorted into your courses. Search finds any sentence that was said.</dd></div>
+    <div><dt>Ask about it</dt><dd>The chat knows the whole lecture and links each answer to the minute it comes from.</dd></div>
+    <div><dt>Take it with you</dt><dd>Download one lecture or a whole course as a Markdown file for Obsidian or Notion. Sign in to have it on every device.</dd></div>
+    <div><dt>It knows your subject</dt><dd>Choose from eight Luiss programs and 21 subjects, and Margin expects their names, theories and terms.</dd></div>
+  </dl></section>
+  <section class="wpart"><h2>Meetings, too</h2><p class="wlead wlong">Choose Meeting on the start page, and Margin keeps minutes instead: what was decided, who does what, and which points are still open.</p></section>
+  <section class="wpart"><h2>Which AI writes the notes</h2><p class="wlead">Yours. Margin has no subscription of its own.</p><table><thead><tr><th scope="col">You have</th><th scope="col">What you get</th><th scope="col">Where</th></tr></thead><tbody>
+    <tr><th scope="row">No AI account</th><td>The live transcript</td><td>Website and app</td></tr>
+    <tr><th scope="row">A ChatGPT plan</th><td>Everything, with your plan’s login</td><td>Android, Windows and Mac app</td></tr>
+    <tr><th scope="row">A Claude plan</th><td>Everything, inside Claude</td><td>claude.ai</td></tr>
+    <tr><th scope="row">An API key from any service</th><td>Everything. Several keys take turns</td><td>Website and app</td></tr>
+  </tbody></table></section>
+  <section class="wpart wthree"><h2>Where your lecture goes</h2><dl>
+    <div><dt>The sound stays with you</dt><dd>English is recognised on your own device. For other languages, your browser’s speech service hears the audio.</dd></div>
+    <div><dt>The text goes to your AI</dt><dd>Only to the service you connect, and only once you have connected one.</dd></div>
+    <div><dt>Lectures stay on your device</dt><dd>With a Margin account they are also stored in Frankfurt. You can delete the account and everything in it.</dd></div>
+  </dl></section>
+  <section class="wend"><h2>Your next lecture is a good first try.</h2><div class="wgo"><button type="button" class="enter-margin wmain">Open Margin</button><button type="button" class="app-offer wquiet" hidden></button></div></section>
+  <footer class="wfoot"><p>Ask for permission before you transcribe a lecture or a meeting.</p><nav aria-label="More"><a href="terms.html">Terms of service</a><a href="https://github.com/StudentAppsMP/margin">Source code</a></nav></footer>
+</div>
 
 <div id="scrim"></div>
 <aside id="side" aria-label="Courses">
   <div class="brand"><span id="logo"></span><b>Margin</b><button class="icon" id="fold" aria-label="Hide sidebar"><svg><use href="#i-panel"/></svg></button></div>
   <button class="nav" id="new"><svg><use href="#i-home"/></svg>Home</button>
-  <button class="nav" id="all"><svg><use href="#i-book"/></svg><span>Lectures</span><small></small></button>
+  <button class="nav" id="all"><svg><use href="#i-book"/></svg><span>Library</span><small></small></button>
   <div class="label"><h2>Your courses</h2><button class="icon" id="addcourse" aria-label="Add a course"><svg><use href="#i-plus"/></svg></button></div>
   <div id="courses"></div>
   <div class="foot">
@@ -106,7 +151,9 @@
   </div>
   <header id="top">
     <div id="hello"><p id="greet"></p><h1></h1><div id="manage"><button class="mini" id="rename">Rename</button><button class="mini" id="remove">Delete</button></div></div>
+    <div id="kinds" role="group" aria-label="What Margin listens to"><button data-kind=""><svg><use href="#i-cap"/></svg>Lecture</button><button data-kind="meeting"><svg><use href="#i-people"/></svg>Meeting</button></div>
     <section id="bar" aria-label="Lecture">
+      <button class="icon" id="back" hidden aria-label="Back to your lectures" title="Back (Esc)"><svg><use href="#i-prev"/></svg></button><h1 class="sr" id="named"></h1>
       <svg id="barmark"><use href="#i-book"/></svg>
       <input id="title" autocomplete="off" maxlength="160" placeholder="What is today’s lecture about?" aria-label="Lecture topic">
       <label class="pick" id="coursebox"><span class="sr">Course</span><select id="course"></select></label>
@@ -119,14 +166,16 @@
 
   <section id="intro">
     <p id="hint"><span></span> <button id="change">Change</button></p>
+    <p id="consent" hidden>Tell everyone that Margin is writing along, and start only if they agree.</p>
     <div id="game"></div>
     <div id="empty"><div id="hero"></div><h2></h2><p></p></div>
-    <div id="shelf"><h2></h2><div id="list"></div></div>
+    <div id="shelf"><h2></h2><div id="sorts" role="group" aria-label="Show" hidden></div><div id="list"></div></div>
   </section>
 
   <div id="stage">
     <div id="left">
       <section id="answer" aria-label="Answer to the latest question"></section>
+      <section id="board" aria-label="To-dos, decisions and open points" hidden></section>
       <section id="cards" aria-label="Notes" tabindex="-1"><div id="now"></div></section>
     </div>
     <div id="right">
@@ -160,10 +209,14 @@
   <p id="studies-msg" role="status"></p><div class="ctl"><button class="go">Done</button></div></form></dialog>
 <dialog id="setter" aria-labelledby="setter-h"><form method="dialog"><h2 id="setter-h">Settings</h2>
   <label class="set" id="enginebox"><span><b>Listening</b><small id="enginehow"></small></span><select id="enginepick"></select></label>
-  <label class="set"><span><b>Lecture language</b></span><select id="lang"></select></label>
+  <label class="set"><span><b>Spoken language</b></span><select id="lang"></select></label>
   <fieldset id="sizes"><legend>Text size</legend></fieldset>
   <p id="privacy"></p><p class="fine">English captions on this device: Kroko ASR by Banafo, CC-BY-SA.</p>
-  <div class="ctl"><button type="button" class="mini" id="readterms">Terms of service</button><button class="go">Done</button></div></form></dialog>
+  <div class="ctl"><button type="button" class="mini" id="aboutmargin" hidden>About Margin</button><button type="button" class="mini" id="readterms">Terms of service</button><button class="go">Done</button></div></form></dialog>
+<dialog id="phone" aria-labelledby="phone-h"><form method="dialog"><h2 id="phone-h">Margin on your phone</h2>
+  <div class="for-android"><p>Margin is downloading. When it’s done:</p><ol><li>Open <b>Margin.apk</b> from your notifications or your downloads.</li><li>If Android asks, allow your browser to install apps, then go back and press <b>Install</b>.</li><li>If Play Protect warns you, open <b>More details</b> and choose <b>Install anyway</b>. The warning comes because Margin isn’t in the Play Store.</li></ol><p class="fine">On a Samsung, switch off Auto Blocker first if it stops the installation. Lectures saved only in this browser don’t move to the app by themselves: sign in to Margin here and there to take them along.</p></div>
+  <div class="for-ios"><p>Apple only allows apps from its App Store, and Margin isn’t there. This puts it on your Home Screen, with a window of its own:</p><ol><li>Open this page in <b>Safari</b> and press <b>Share</b>.</li><li>Choose <b>Add to Home Screen</b>. It may be under <b>More</b>.</li><li>Leave <b>Open as Web App</b> on, and press <b>Add</b>.</li></ol><p class="fine">A ChatGPT plan can’t be used there, but an API key can. Keep Margin in front while it listens.</p></div>
+  <div class="ctl"><button class="go">Done</button></div></form></dialog>
 <dialog id="account" aria-labelledby="account-h"><form method="dialog"><h2 id="account-h">Your AI</h2>
   <div id="joined" role="status" hidden><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><path d="m20 33 8.500 8.500L45 24"/></svg><div><small></small><b>Successfully connected</b><p></p></div></div>
   <div id="who"></div>
@@ -185,7 +238,7 @@
   <div id="min"><p id="mlead"></p>
     <button type="button" id="mgoogle" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.600 1.200 9.100 3.600l6.800-6.800C35.800 2.400 30.300 0 24 0 14.600 0 6.500 5.400 2.600 13.200l7.900 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.500c0-1.600-.1-3.100-.4-4.500H24v9h12.900c-.6 3-2.200 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.500z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-7.900-6.200a24 24 0 0 0 0 21.600z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.400-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.200C6.500 42.600 14.600 48 24 48z"/></svg>Continue with Google</button>
     <p id="mor" hidden>or</p>
-    <div class="key" id="mstart"><input id="memail" type="email" autocomplete="email" spellcheck="false" maxlength="190" placeholder="Your email address" aria-label="Your email address"><button class="go" id="mnext"><i class="spin" aria-hidden="true"></i><span>Continue</span></button></div>
+    <div class="key" id="mstart"><input id="memail" type="email" autocomplete="email" spellcheck="false" maxlength="190" placeholder="Email address" aria-label="Your email address"><button class="go" id="mnext"><i class="spin" aria-hidden="true"></i><span>Continue</span></button></div>
     <div id="menter" hidden><div class="key"><input id="mcode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" aria-label="6-digit code"><button class="go" id="mdone"><i class="spin" aria-hidden="true"></i><span>Sign in</span></button></div>
       <div class="pair"><button type="button" class="mini" id="magain">Send a new code</button><button type="button" class="mini" id="mother">Use another address</button></div></div>
     <p class="fine">Your transcripts, notes, answers and courses are then also stored on a server in Frankfurt. The sound never is. An API key you connect is stored encrypted.</p></div>
@@ -193,14 +246,14 @@
     <div class="pair"><button type="button" class="mini" id="mout">Sign out</button><button type="button" class="mini" id="mdelete">Delete account</button></div></div>
   <p id="mmsg" role="alert"></p>
   <div class="ctl"><button class="go" id="mclose">Done</button></div></form></dialog>
-<dialog id="agree" aria-labelledby="agree-h"><form method="dialog"><h2 id="agree-h">Terms of service</h2>
-  <ul id="agreelead"><li>Get permission before you record or transcribe a lecture.</li><li>AI notes and answers can be wrong. Check what matters.</li><li>You use Margin at your own risk, and pay for your own AI.</li></ul>
+<dialog id="agree" aria-labelledby="agree-h"><form method="dialog"><h2 id="agree-h" tabindex="-1">Terms of service</h2>
+  <ul id="agreelead"><li>Get permission before you record or transcribe a lecture or a meeting.</li><li>AI notes and answers can be wrong. Check what matters.</li><li>You use Margin at your own risk, and pay for your own AI.</li></ul>
   <div id="terms" tabindex="0" role="region" aria-label="Full terms">Loading</div><button type="button" class="mini" id="agreeretry" hidden>Try again</button>
   <label class="switch" id="agreebox"><input type="checkbox" id="agreed" role="switch"><i aria-hidden="true"></i><span>I’m at least 16 and agree to the terms</span></label>
   <div class="ctl"><button class="go" id="agreego" disabled>Agree and continue</button></div></form></dialog>
 <dialog id="keyer" aria-labelledby="keyer-h"><form method="dialog"><h2 id="keyer-h">Keyboard shortcuts</h2><dl id="keylist"></dl><div class="ctl"><button class="go">Done</button></div></form></dialog>
 <dialog id="namer"><form method="dialog"><h2 id="namer-h">Add a course</h2><input id="cname" maxlength="60" autocomplete="off" placeholder="Course name" aria-label="Course name"><div class="ctl"><button type="button" id="cancel">Cancel</button><button class="go" id="savecourse">Save</button></div></form></dialog>
-<div id="toast" role="status"></div>
+<div id="toast" role="status" popover="manual"></div>
 <button id="cut" hidden><svg><use href="#i-trash"/></svg>Delete</button>
 <script type="module" src="app.js"></script>
 </body>

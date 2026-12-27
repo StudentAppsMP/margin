@@ -129,7 +129,7 @@ const WORDS = {
   region: (n) => [`${n} isn’t available for your account or country.`, { permanent: true }],
   busy: (n) => [`${n} is busy, or your account’s limit per minute is reached. Trying again in a minute; captions carry on.`, { wait: 60000 }],
   declined: (n) => [`${n} skipped this passage. It will pick up with the next one.`, {}],
-  keep: () => ['This computer has no safe place to keep the key, so it wasn’t saved.', { permanent: true }],
+  keep: () => ['This device has no safe place to keep the key, so it wasn’t saved.', { permanent: true }],
   offline: (n) => [`Can’t reach ${n}. Check your connection; captions carry on.`, {}],
   down: (n) => [`${n} didn’t answer. Trying again shortly; captions carry on.`, {}],
   cut: (n) => [`${n}’s answer was cut off. Trying again shortly.`, {}],
@@ -180,8 +180,8 @@ export function connect(link, used, get = fetch, now = Date.now) {
   /** The model for this kind of work, or a lighter one while its limit is reached. */
   const pick = (tier) => { const from = ['best', 'good', 'quick'].slice(['best', 'good', 'quick'].indexOf(tier)).map((t) => use(M[t])); return from.find(ready) ?? from.at(-1); };
 
-  async function once(model, { task, tier, system, messages }, signal, onText) {
-    const { path, head = {}, body } = p.ask({ model, tier, system, messages, max: (p.most ?? LIMIT)[tier], plan: link.plan, json: task === 'notes' });
+  async function once(model, { task, tier, system, messages, most = Infinity }, signal, onText) {
+    const { path, head = {}, body } = p.ask({ model, tier, system, messages, max: Math.min(most, (p.most ?? LIMIT)[tier]), plan: link.plan, json: task === 'notes' });
     if (plainly.has(model)) { if (p.common) for (const k of ['max_tokens', 'stream_options', 'reasoning_effort']) delete body[k]; delete body.reasoning; delete body.output_config; delete body.thinking; if (body.generationConfig) body.generationConfig = { maxOutputTokens: LIMIT.best }; if (body.max_output_tokens) body.max_output_tokens = LIMIT.best; }
     const r = await send(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...own, ...head }, body: JSON.stringify(body), signal }); if (!r.ok) throw await refused(r);
     const out = { text: '', in: 0, cached: 0, out: 0, end: null, error: null, said: '' }; let shown = 0;

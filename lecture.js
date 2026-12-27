@@ -3,12 +3,14 @@ import { add } from './usage.js';
 import { alike, norm } from './insights.js';
 import { plausible } from './quick.js';
 import { pieces } from './maths.js';
+import { LISTS, owner, record } from './meeting.js';
+import { figureMarkdown, withFigures } from './figure.js';
 
 export const clock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, p = (n) => String(n).padStart(2, '0'); return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`; };
 export const countWords = (t) => (t.match(/\S+/g) || []).length;
 
 /** The student's own title wins, then the one Claude keeps for the whole lecture. */
-export const nameOf = (l) => l.title || l.auto || l.now?.topic?.text || 'Untitled lecture';
+export const nameOf = (l) => l.title || l.auto || l.now?.topic?.text || (l.kind === 'meeting' ? 'Untitled meeting' : 'Untitled lecture');
 
 const UNSURE = 0.45;          // a word the recogniser gives less than this is marked unclear
 const SOFT = 18, HARD = 45;   // words: end a segment at a sentence after SOFT, anywhere after HARD
@@ -18,8 +20,12 @@ export const LINGER = 60;     // seconds a question stays once the professor has
 export class Lecture {
   constructor(saved) {
     Object.assign(this, { id: `l${Date.now()}`, title: '', auto: '', description: '', started: Date.now(), seconds: 0, segments: [], summary: '', now: null, topics: [], terms: [], questions: [], answered: [], asked: [], missed: [], retired: [], covered: [], replies: [], learned: {}, sure: {}, kept: [], chat: [], used: null, course: '', seq: 0, qseq: 0, aseq: 0 }, saved);
+    if (this.meeting) for (const [k] of LISTS) this[k] ??= [];
     this.partial = null; this.words = null; this.fresh = {}; this.replies = this.replies.filter((r) => r.text); for (const r of this.replies) delete r.pending;
   }
+
+  /** `kind` is 'meeting', or nothing for a lecture. */
+  get meeting() { return this.kind === 'meeting'; }
 
   /** A live guess. It replaces the previous guess and never enters the transcript. */
   setPartial(text, at) {
@@ -145,6 +151,7 @@ export class Lecture {
     if (from < 0) from = spoken.length;
     const pick = spoken.slice(Math.max(0, from - 2)).slice(-60);
     const req = {
+      notes: this.now ? [this.now.explanation?.text, ...(this.now.formulas ?? []).map((f) => `$${f.tex}$`), ...this.now.points.slice(-8).map((p) => `- ${p.text}`)].filter(Boolean).join('\n').slice(0, 1800) : '', drawn: this.topics.concat(this.now ?? []).flatMap((t) => (t.figures ?? []).map((f) => f.title)).slice(-8),
       subject: this.title, topic: this.now?.topic?.text ?? '', title: this.auto, summary: this.summary,
       segments: pick.map((s) => ({ id: s.id, time: clock(s.t), text: s.text, isNew: s.count > s.sent, unclear: s.low.map((i) => s.text.split(/\s+/)[i]).filter(Boolean) })),
       questions: this.questions.map(({ id, text }) => ({ id, text })),
@@ -153,6 +160,7 @@ export class Lecture {
       asked: this.openReply(),
       prior: [...(prior.summaries ?? []).slice(-1).map((t) => t.slice(0, 350)), ...pickRelevant(prior.covered, pick, 6)], terms: pickRelevant(this.terms.map((t) => t.term), pick, 25),
     };
+    if (this.meeting) Object.assign(req, { kind: 'meeting', retired: this.retired.slice(-20), prior: (prior.summaries ?? []).slice(-2) }, Object.fromEntries(LISTS.map(([k]) => [k, this[k].filter((x) => !x.done).slice(-40).map(({ id, text, who, due }) => ({ id, text, who, due }))])));
     return { req, sent: pick.map((s) => [s, s.count]) };
   }
 
@@ -175,7 +183,7 @@ export class Lecture {
     const at = (id) => this.segments.find((s) => s.id === id)?.t ?? 0;
     const { topic, points, explanation, moved } = insight, prev = this.now;
     if (moved && prev?.topic) this.topics.push(prev);
-    if (topic || points.length || explanation) this.now = { topic: topic ?? prev?.topic ?? null, points: points.length || moved ? points : prev?.points ?? [], explanation: explanation ?? (moved ? null : prev?.explanation ?? null) };
+    if (topic || points.length || explanation || insight.figure || insight.formulas?.length) this.now = grow(moved ? null : this.meeting && points.length ? { ...prev, points: [] } : prev, insight);   // minutes write their points anew each time
     for (const a of insight.answered) {
       const q = this.questions.find((x) => x.id === a.id);
       if (q) { this.answered.unshift({ ...q, by: a.seg, at: at(a.seg) }); this.drop(q); }
@@ -188,6 +196,7 @@ export class Lecture {
     this.questions = [...best, ...this.questions.filter((q) => q.leaves == null && !best.includes(q)), ...this.questions.filter((q) => q.leaves != null)];
     for (const t of insight.terms) if (!this.terms.some((x) => norm(x.term) === norm(t.term))) this.terms.push({ ...t, topic: this.topics.length });
     for (const c of insight.covered) if (!this.covered.some((x) => alike(x.text, c.text))) this.covered.push(c);
+    if (this.meeting) record(this, insight);
     for (const u of insight.unclear) { const s = this.segments.find((x) => x.id === u.seg); if (s) s.unclear ??= u.reason; }
   }
 
@@ -206,12 +215,15 @@ export class Lecture {
     if (this.description) out.push(md(this.description));
     if (this.summary) out.push(`${h(1)} Summary`, md(this.summary));
     const list = (l, f) => l.map((x) => `- ${f(x)}`).join('\n'), concept = (t) => `**${md(t.term)}** (${time(t.seg)}): ${md(t.definition)}${t.example ? ` *Example: ${md(t.example)}*` : ''}`;
+    if (this.meeting) for (const [k, name] of LISTS) if (this[k].length) out.push(`${h(1)} ${name}`, this[k].map((x) => `- ${k === 'actions' ? `[${x.done ? 'x' : ' '}] ` : ''}${md(x.text)}${owner(x) ? ` **${md(owner(x))}**` : ''} (${time(x.seg)})`).join('\n'));
     const topics = [...this.topics, ...(this.now ? [this.now] : [])], loose = this.terms.filter((t) => t.topic == null || !topics[t.topic]);
-    if (topics.length) out.push(`${h(1)} Notes`, 'Written by AI from the transcript. They can be wrong.');
+    if (topics.length) out.push(`${h(1)} ${this.meeting ? 'Minutes' : 'Notes'}`, 'Written by AI from the transcript. They can be wrong.');
     topics.forEach((t, i) => {
       const mine = this.terms.filter((x) => x.topic === i);
       out.push(`${h(2)} ${md(t.topic?.text ?? 'Notes')}${t.topic ? ` (${time(t.topic.seg)})` : ''}`);
       if (t.explanation) out.push(md(t.explanation.text));
+      for (const f of t.formulas ?? []) out.push(`$$${f.tex}$$`, ...(f.means ? [`${md(f.means)} (${time(f.seg)})`] : []));
+      for (const f of t.figures ?? []) out.push(figureMarkdown(f, md));
       if (mine.length) out.push('Core concepts:', list(mine, concept));
       if (t.points.length) out.push('Key points:', list(t.points, (p) => `${md(p.text)} (${time(p.seg)})`));
     });
@@ -219,17 +231,28 @@ export class Lecture {
     if (this.covered.length) out.push(`${h(1)} What was covered`, list(this.covered, (c) => `${md(c.text)} (${time(c.seg)})`));
     const replies = this.replies.filter((r) => r.text);
     if (replies.length) out.push(`${h(1)} Questions the professor asked`, 'Answers written by AI during the lecture, unless marked. They can be wrong.', list(replies, (r) => `**${md(r.question || r.heard)}** (${clock(r.at)}) ${md(r.text)} ${md(r.why)}${r.by === 'professor' ? ' *The professor’s own answer.*' : ''}`));
-    if (this.chat.length) out.push(`${h(1)} Your questions to Margin`, 'Answered by AI. The answers can be wrong.', ...this.chat.map((m) => (m.you ? `**${md(m.text)}**` : m.text.split(/\n+/).map((x) => (/^\s*[-*•]\s/.test(x) ? `- ${md(x.replace(/^\s*[-*•]\s+/, '').replace(/\*\*/g, ''))}` : md(x.replace(/\*\*/g, '')))).join('\n\n'))));
+    if (this.chat.length) out.push(`${h(1)} Your questions to Margin`, 'Answered by AI. The answers can be wrong.', ...this.chat.map((m) => (m.you ? `**${md(m.text)}**` : withFigures(m.text).map((part) => (part.figure ? figureMarkdown(part.figure, md) : part.text.split(/\n+/).map((x) => (/^\s*[-*•]\s/.test(x) ? `- ${md(x.replace(/^\s*[-*•]\s+/, '').replace(/\*\*/g, ''))}` : md(x.replace(/\*\*/g, '')))).join('\n\n'))).join('\n\n'))));
     const from = (q) => `${md(q.text)} ${md(q.why)} (from ${time(q.seg)}${q.quote ? `: "${md(q.quote)}"` : ''})`, sets = [['Still open', this.questions, from], ['Asked', this.asked, from], ['Answered by the professor', this.answered, (q) => `${from(q)}, answered at ${clock(q.at)}`], ['Not asked', this.missed, from]].filter((x) => x[1].length);
     if (sets.length) out.push(`${h(1)} Questions`, 'Suggested by AI.', ...sets.flatMap(([name, l, f]) => [`${h(2)} ${name}`, list(l, f)]));
     const fixed = this.segments.flatMap((s) => (s.fixes ?? []).map((f) => `"${md(f.was)}" to "${md(s.text.split(/\s+/).slice(f.i, f.i + f.n).join(' '))}" (${clock(s.t)})`));
-    out.push(`${h(1)} Transcript`, "The professor's words, recognised automatically.", ...(fixed.length ? [`Put right automatically: ${fixed.join('; ')}.`] : []), ...this.segments.filter((s) => !s.cut).map((s) => (s.gap ? `[${clock(s.t)}] (about ${s.gap} seconds of audio missed)` : `[${clock(s.t)}] ${md(s.text)}${s.unclear ? ` (unclear audio: ${md(s.unclear)})` : ''}`)));
+    out.push(`${h(1)} Transcript`, this.meeting ? 'Recognised automatically. It does not say who is speaking.' : "The professor's words, recognised automatically.", ...(fixed.length ? [`Put right automatically: ${fixed.join('; ')}.`] : []), ...this.segments.filter((s) => !s.cut).map((s) => (s.gap ? `[${clock(s.t)}] (about ${s.gap} seconds of audio missed)` : `[${clock(s.t)}] ${md(s.text)}${s.unclear ? ` (unclear audio: ${md(s.unclear)})` : ''}`)));
     return out.join('\n\n');
   }
 
   /** Adds up what the AI took for this lecture. */
   spent(u) { this.used = add(this.used ?? { n: 0, in: 0, cached: 0, out: 0, usd: 0 }, u); }
   toJSON() { const { partial, words, ordinary, changed, fresh, ...rest } = this; return rest; }
+}
+
+const MOST = { points: 24, formulas: 5, figures: 3 };   // what the notes of one topic hold
+/** The notes of a topic with what is new. What is there stays in its place, so nothing already read disappears or moves. */
+export function grow(prev, { topic, explanation, points = [], formulas = [], figure = null }) {
+  const add = (old = [], fresh, known, most) => [...old, ...fresh.filter((x, i) => ![...old, ...fresh.slice(0, i)].some((y) => known(x, y)))].slice(0, most), tex = (f) => f.tex.replace(/\s|\\[,;! ]/g, '');
+  return {
+    topic: topic ?? prev?.topic ?? null, explanation: explanation ?? prev?.explanation ?? null,
+    points: add(prev?.points, points, (a, b) => alike(a.text, b.text), MOST.points), formulas: add(prev?.formulas, formulas, (a, b) => tex(a) === tex(b), MOST.formulas),
+    figures: add(prev?.figures, figure ? [figure] : [], (a, b) => alike(a.title, b.title), MOST.figures),
+  };
 }
 
 /** Spoken text and AI answers go into the file as plain words, whatever symbols they contain. */
@@ -253,11 +276,11 @@ function pickRelevant(lines, segments, max) {
 
 /** What the professor already explained or answered in this course's other lectures. */
 export function courseMemory(lectures, current) {
-  const past = lectures.filter((l) => l.id !== current.id && current.course && l.course === current.course && l.started < current.started).sort((a, b) => a.started - b.started);
+  const past = lectures.filter((l) => l.id !== current.id && current.course && l.course === current.course && (l.kind ?? '') === (current.kind ?? '') && l.started < current.started).sort((a, b) => a.started - b.started);
   const name = (l) => `${new Date(l.started).toISOString().slice(0, 10)}${l.title || l.auto ? ` ${l.title || l.auto}` : ''}`;
   return {
     count: past.length,
-    summaries: past.slice(-8).filter((l) => l.summary).map((l) => `Lecture ${name(l)}, summary: ${l.summary}`.slice(0, 700)),
+    summaries: past.slice(-8).filter((l) => l.summary).map((l) => `${l.kind === 'meeting' ? 'Meeting' : 'Lecture'} ${name(l)}, summary: ${l.summary}`.slice(0, 700)),
     covered: past.flatMap((l) => (l.covered ?? []).map((c) => `${name(l)}: ${c.text}`)),
     answered: past.flatMap((l) => (l.answered ?? []).map((q) => q.text)),
     words: [...new Set(past.flatMap((l) => [...(l.terms ?? []).map((t) => t.term), ...Object.values(l.learned ?? {})]))].slice(-60),
