@@ -4,6 +4,7 @@ import { alike, norm } from './insights.js';
 import { plausible } from './quick.js';
 import { pieces } from './maths.js';
 import { LISTS, owner, record } from './meeting.js';
+import { CELL, speakers } from './voices.js';
 import { figureMarkdown, withFigures } from './figure.js';
 
 export const clock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, p = (n) => String(n).padStart(2, '0'); return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`; };
@@ -21,7 +22,8 @@ export const LINGER = 60;     // seconds a question stays once the professor has
 export class Lecture {
   constructor(saved) {
     Object.assign(this, { id: `l${Date.now()}`, title: '', auto: '', description: '', started: Date.now(), seconds: 0, segments: [], summary: '', now: null, topics: [], terms: [], questions: [], answered: [], asked: [], missed: [], retired: [], covered: [], replies: [], learned: {}, sure: {}, kept: [], chat: [], used: null, course: '', seq: 0, qseq: 0, aseq: 0 }, saved);
-    if (this.meeting) for (const [k] of LISTS) this[k] ??= [];
+    // When each word was said only counts for the sound it was heard in, and that is over.
+    if (this.meeting) { for (const [k] of LISTS) this[k] ??= []; this.voices ??= {}; for (const s of this.segments) delete s.at; }
     this.partial = null; this.words = null; this.fresh = {}; this.replies = this.replies.filter((r) => r.text); for (const r of this.replies) delete r.pending;
   }
 
@@ -50,6 +52,7 @@ export class Lecture {
     s.text = s.text ? `${s.text} ${text}` : text;
     // Remember unsure words by position, so the right "the" is marked and not every "the".
     if (words.length && words.length === countWords(text)) words.forEach((w, i) => { if (w.c != null && w.c < UNSURE) s.low.push(base + i); });
+    if (this.meeting) { if ((s.at || !base) && words.length === countWords(text) && words.every((w) => w.t != null)) s.at = [...(s.at ?? []), ...words.map((w) => Math.round(w.t * 100) / 100)]; else delete s.at; if (s.who) this.runs(s, [...s.who, [base, 0]]); }
     s.count = countWords(s.text);
     s.end = at;
     if (reason) { s.unclear = reason; s.closed = true; }
@@ -138,6 +141,7 @@ export class Lecture {
     s.low = s.low.filter((p) => clear(p)).map(move);
     s.fixes = (s.fixes ?? []).filter((f) => clear(f.i, f.n)).map((f) => ({ ...f, i: move(f.i) })); if (was) s.fixes.push({ i, n: now.length, was });
     if (s.sent > i) s.sent = Math.max(0, s.sent + by); if (s.proof > i) s.proof = Math.max(0, s.proof + by); s.count += by;
+    if (s.at) s.at.splice(i, k, ...now.map((_, n) => s.at[Math.min(i + k - 1, i + n)])); if (s.who) this.runs(s, s.who.map(([p, id]) => [p <= i ? p : p >= i + k ? p + by : i + now.length, id]));
     const what = { seg: s.id, at, by: s.text.length - before }; this.changed?.(what); return what;
   }
   /** What was put right once is put right at once the next time. */
@@ -147,6 +151,35 @@ export class Lecture {
       if (i >= 0) this.fix(s.id, wrong, right, i);
     }
     this.spot(s, from - 3);
+  }
+
+  /* ---------- who is speaking, in a meeting ---------- */
+  /** s.who: [[word, speaker], ...], where each speaker begins. Speaker 0 is not known yet. */
+  runs(s, list) { const out = []; for (const [i, id] of list) { if (out.length && out.at(-1)[0] === i) out.pop(); if (out.at(-1)?.[1] !== id) out.push([i, id]); } if (out.some(([, id]) => id)) s.who = out; else delete s.who; }
+  /** Takes in who spoke when, for every quarter of a second since `from`. Gives the ids of the passages that changed. */
+  tell(line, from = 0) {
+    const out = []; for (const s of this.segments) {
+      if (!s.at?.length || s.at.length !== s.count) continue; const at = s.at.map((t) => t - from), n = at.filter((t) => t < line.length * CELL).length, was = JSON.stringify(s.who);
+      this.runs(s, [...speakers(line, at.slice(0, n), s.text.split(/\s+/)), ...(n < s.count ? [[n, 0]] : [])]); if (JSON.stringify(s.who) !== was) out.push(s.id);
+    } return out;
+  }
+  /** The parts of a passage by speaker: [{ id, i, text }]. */
+  parts(s) { const w = s.text.split(/\s+/), r = s.who?.[0][0] === 0 ? s.who : [[0, 0], ...(s.who ?? [])]; return r.map(([i, id], k) => ({ id, i, text: w.slice(i, r[k + 1]?.[0]).join(' ') })).filter((p) => p.text); }
+  called(id) { return this.voices?.[id]?.name || `Speaker ${id}`; }
+  /** Two numbers with one name are one person. This is the first of them. */
+  /** The words said from now on are heard on another clock, so the ones before keep the speaker they have. */
+  still() { for (const s of this.segments) delete s.at; }
+  person(id) { const n = this.called(id); return this.people().find((p) => p.name === n)?.id ?? id; }
+  /** Everybody who has been heard: [{ id, name, guess, words }]. */
+  people() { const m = new Map(); for (const s of this.segments) for (const p of s.who ? this.parts(s) : []) if (p.id) { const name = this.called(p.id), x = m.get(name) ?? { id: p.id, name, guess: Boolean(this.voices[p.id]?.guess), words: 0 }; x.words += countWords(p.text); x.id = Math.min(x.id, p.id); m.set(name, x); } return [...m.values()].sort((a, b) => a.id - b.id); }
+  /** A passage with the names of who said what, as the AI reads it and the download has it. */
+  said(s) { return s.who ? this.parts(s).map((p) => `${p.id ? this.called(p.id) : 'Somebody'}: ${p.text}`).join(' ') : s.text; }
+  /** Gives a speaker a name, also in the minutes. An empty name takes it away. `guess`: the AI took it from what was said. */
+  name(id, name, guess = false) {
+    const old = this.called(id), ids = [...new Set(this.segments.flatMap((s) => (s.who ?? []).map((w) => w[1])))].filter((x) => x && this.called(x) === old); name = name.replace(/\s+/g, ' ').trim().slice(0, 40); if (!ids.includes(id)) ids.push(id);
+    for (const x of ids) if (name && name !== `Speaker ${x}`) this.voices[x] = { name, ...(guess && { guess }) }; else delete this.voices[x];
+    const now = this.called(id); if (now === old) return; const at = new RegExp(`(?<![\\p{L}\\p{N}])${old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), put = (o, k) => { if (o?.[k]) o[k] = o[k].replace(at, () => now); };
+    put(this, 'summary'); put(this, 'description'); for (const t of [...this.topics, this.now]) { put(t?.explanation, 'text'); for (const p of t?.points ?? []) put(p, 'text'); } for (const [k] of LISTS) for (const x of this[k]) { put(x, 'text'); put(x, 'who'); }
   }
 
   /** A question asked aloud. It joins the lecture when it is put into `replies`, once it has been asked in full. */
@@ -179,7 +212,7 @@ export class Lecture {
       asked: this.openReply(),
       prior: [...(prior.summaries ?? []).slice(-1).map((t) => t.slice(0, 350)), ...pickRelevant(prior.covered, pick, 6)], terms: pickRelevant(this.terms.map((t) => t.term), pick, 25),
     };
-    if (this.meeting) Object.assign(req, { kind: 'meeting', retired: this.retired.slice(-20), prior: (prior.summaries ?? []).slice(-2) }, Object.fromEntries(LISTS.map(([k]) => [k, this[k].filter((x) => !x.done).slice(-40).map(({ id, text, who, due }) => ({ id, text, who, due }))])));
+    if (this.meeting) Object.assign(req, { kind: 'meeting', segments: req.segments.map((s, i) => ({ ...s, text: this.said(pick[i]) })), nameless: this.people().filter((p) => p.guess || p.name === `Speaker ${p.id}`).map((p) => p.name), retired: this.retired.slice(-20), prior: (prior.summaries ?? []).slice(-2) }, Object.fromEntries(LISTS.map(([k]) => [k, this[k].filter((x) => !x.done).slice(-40).map(({ id, text, who, due }) => ({ id, text, who, due }))])));
     return { req, sent: pick.map((s) => [s, s.count]) };
   }
 
@@ -254,13 +287,13 @@ export class Lecture {
     const from = (q) => `${md(q.text)} ${md(q.why)} (from ${time(q.seg)}${q.quote ? `: "${md(q.quote)}"` : ''})`, sets = [['Still open', this.questions, from], ['Asked', this.asked, from], ['Answered by the professor', this.answered, (q) => `${from(q)}, answered at ${clock(q.at)}`], ['Not asked', this.missed, from]].filter((x) => x[1].length);
     if (sets.length) out.push(`${h(1)} Questions`, 'Suggested by AI.', ...sets.flatMap(([name, l, f]) => [`${h(2)} ${name}`, list(l, f)]));
     const fixed = this.segments.flatMap((s) => (s.fixes ?? []).map((f) => `"${md(f.was)}" to "${md(s.text.split(/\s+/).slice(f.i, f.i + f.n).join(' '))}" (${clock(s.t)})`));
-    out.push(`${h(1)} Transcript`, this.meeting ? 'Recognised automatically. It does not say who is speaking.' : "The professor's words, recognised automatically.", ...(fixed.length ? [`Put right: ${fixed.join('; ')}.`] : []), ...this.segments.filter((s) => !s.cut).map((s) => (s.gap ? `[${clock(s.t)}] (about ${s.gap} seconds of audio missed)` : `[${clock(s.t)}] ${md(s.text)}${s.unclear ? ` (unclear audio: ${md(s.unclear)})` : ''}`)));
+    out.push(`${h(1)} Transcript`, this.meeting ? this.segments.some((s) => s.who) ? 'Recognised automatically, and so is who is speaking. Both can be wrong.' : 'Recognised automatically.' : "The professor's words, recognised automatically.", ...(fixed.length ? [`Put right: ${fixed.join('; ')}.`] : []), ...this.segments.filter((s) => !s.cut).map((s) => (s.gap ? `[${clock(s.t)}] (about ${s.gap} seconds of audio missed)` : `[${clock(s.t)}] ${s.who ? this.parts(s).map((p) => `${p.id ? `**${md(this.called(p.id))}:** ` : ''}${md(p.text)}`).join('\n\n') : md(s.text)}${s.unclear ? ` (unclear audio: ${md(s.unclear)})` : ''}`)));
     return out.join('\n\n');
   }
 
   /** Adds up what the AI took for this lecture. */
   spent(u) { this.used = add(this.used ?? { n: 0, in: 0, cached: 0, out: 0, usd: 0 }, u); }
-  toJSON() { const { partial, words, ordinary, changed, fresh, ...rest } = this; return rest; }
+  toJSON() { const { partial, words, ordinary, changed, fresh, ...rest } = this; if (this.meeting) rest.segments = this.segments.map(({ at, ...s }) => s); return rest; }
 }
 
 const MOST = { points: 24, formulas: 5, figures: 3 };   // what the notes of one topic hold

@@ -42,7 +42,11 @@ Your API keys can stay connected with the account, in their order; they are stor
 
 Choose **Meeting** on the start page, or press M. Margin then writes minutes instead of lecture notes: each agenda point with its time, and beside them what is **to do** (who, and by when), what was **decided**, and what is **still open**. There are no suggested questions and no instant answers. Tick off a task, or take out an item that is wrong; it doesn't come back. **Copy** gives the outcome as text for an email, **Download** the whole meeting as Markdown.
 
-The transcript doesn't know who is speaking. A name or a date stands beside a task only if it was said aloud. Get everyone's agreement before you start.
+**Who is speaking** stands above their words, as Speaker 1, Speaker 2 and so on. Press a speaker to give them a name; it then replaces the number in the transcript, the minutes and the to-dos. If one person was split in two, give both the same name. When somebody introduces themselves, the AI suggests the name, marked with a question mark until you confirm it. The first speakers appear after about ten seconds, and the marks are put right as more is heard.
+
+The voices are compared on your device and the sound isn't sent anywhere for it. Nothing about a voice is saved, so after closing Margin the same person can come back under a new number. In our tests with 16 recordings of meetings and broadcasts, about nine in ten moments went to the right person. It is worse when people talk over each other, sit far from the microphone or sound alike. It works with captions "On this device", and on computers also with the browser's speech service. On claude.ai, Claude's dictation gives Margin no sound, so there are no speakers with it. The first meeting downloads about 34 MB more.
+
+A name or a date stands beside a task only if it was said aloud or given by you. Get everyone's agreement before you start.
 
 ## Asking Margin
 
@@ -121,6 +125,7 @@ Everyone agrees to the [terms of service](https://studentappsmp.github.io/margin
 | `public/terms.js`, `public/study.js` | Finding those words when they were misheard, and the choice of program and subject |
 | `public/cut.js` | Deleting from a transcript, and from the notes what rests on it |
 | `public/meeting.js` | Meetings: the prompts, the checks, to-dos, decisions and open points |
+| `public/voices.js`, `voice-worker.js`, `speakers.js` | Who is speaking in a meeting: the reckoning, the worker that listens, and its place in the page |
 | `public/lecture.js` | Transcript, questions, and when to ask the AI |
 | `public/full.js` | Filling the whole screen (F) |
 | `public/welcome.js`, `public/welcome.css` | The front page of the website, before the terms. Its text is in `public/index.html` |
@@ -169,6 +174,8 @@ Every push to `main` that changes the app builds it on GitHub, tries it on an em
 ## Credits
 
 The recogniser inside the page is [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with the English community model from [Kroko ASR](https://huggingface.co/Banafo/Kroko-ASR) by Banafo (CC-BY-SA).
+
+Speakers are told apart with the segmentation model of [pyannote](https://huggingface.co/pyannote/segmentation-3.0) (MIT, Copyright 2022 CNRS) and the voice model CAM++ of [3D-Speaker](https://github.com/modelscope/3D-Speaker) (Apache-2.0), run by [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
 
 Formulas are set by [Temml](https://temml.org) (MIT) in the STIX Two Math font (SIL Open Font License).
 

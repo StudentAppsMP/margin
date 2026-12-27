@@ -1,4 +1,4 @@
-// Builds public/engine: the speech recogniser that runs inside the page itself (English, about 86 MB).
+// Builds public/engine: the speech recogniser that runs inside the page itself (English, about 86 MB), and what tells the voices of a meeting apart (about 45 MB).
 // Runtime: sherpa-onnx (Apache-2.0), k2-fsa. Model: Kroko ASR community model (CC-BY-SA), Banafo.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -6,9 +6,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FILES, MODEL } from './model.js';
+import { FILES, MODEL, VOICES } from './model.js';
 
-const RUNTIME = 'sherpa-onnx@2.0.4', PART = 24 * 1024 * 1024;
+const RUNTIME = 'sherpa-onnx@2.0.4', ORT = 'onnxruntime-web@1.31.1', PART = 24 * 1024 * 1024;
 
 const out = fileURLToPath(new URL('../public/engine/', import.meta.url)), tmp = await mkdtemp(join(tmpdir(), 'margin-'));
 await mkdir(out, { recursive: true });
@@ -31,7 +31,7 @@ await writeFile(join(out, 'runtime.wasm'), wasm);
 // The model travels as the custom section of a WebAssembly file, which is where that format keeps extra data.
 // Hosts that serve only known kinds of file accept it. It is cut into pieces, because some limit the size of one file.
 const leb = (n) => { const b = []; do { b.push((n & 127) | (n > 127 ? 128 : 0)); n >>>= 7; } while (n); return Buffer.from(b); };
-const put = async (name, data) => {
+const put = async (name, data, parts) => {
   for (let i = 0; i * PART < data.length; i++) {
     const piece = data.subarray(i * PART, (i + 1) * PART), file = `${name}.${i}.wasm`, title = Buffer.concat([leb(5), Buffer.from('model')]);
     const head = Buffer.concat([Buffer.from([0, 97, 115, 109, 1, 0, 0, 0, 0]), leb(title.length + piece.length), title]);
@@ -39,13 +39,25 @@ const put = async (name, data) => {
     await writeFile(join(out, file), Buffer.concat([head, piece])); parts.push({ name, file, skip: head.length, size: piece.length });
   }
 };
-for (const [name, sha] of Object.entries(FILES)) {
+/** A file from its publisher, exactly as we know it. */
+async function known(name, url, sha) {
   console.log(`Getting ${name}…`);
-  const r = await fetch(MODEL + name); if (!r.ok) throw new Error(`Download failed (${r.status}). Try again in a minute.`);
+  const r = await fetch(url); if (!r.ok) throw new Error(`Download failed (${r.status}). Try again in a minute.`);
   const data = Buffer.from(await r.arrayBuffer());
   if (createHash('sha256').update(data).digest('hex') !== sha) throw new Error(`${name} arrived damaged. Run this again.`);
-  await put(name.split('.')[0], data);
+  return data;
+}
+for (const [name, sha] of Object.entries(FILES)) {
+  await put(name.split('.')[0], await known(name, MODEL + name, sha), parts);
 }
 await writeFile(join(out, 'parts.json'), JSON.stringify(parts));
+// Telling voices apart needs a runtime of its own, because the one above keeps that part to itself. It is loaded for meetings only.
+console.log('Getting the runtime for voices…');
+await mkdir(join(tmp, 'ort')); execFileSync('npm', ['pack', ORT, '--silent', '--pack-destination', join(tmp, 'ort')], { stdio: 'inherit', shell: process.platform === 'win32' });
+execFileSync('tar', ['xzf', `${ORT.replace('@', '-')}.tgz`], { cwd: join(tmp, 'ort') });
+const ort = (n) => readFile(join(tmp, 'ort', 'package', 'dist', n)), program = await ort('ort-wasm-simd-threaded.wasm'), voices = [{ name: 'runtime', file: 'voices.wasm', skip: 0, size: program.length }];
+await writeFile(join(out, 'voices.js'), (await ort('ort.wasm.bundle.min.mjs')).toString().replace(/\n?\/\/# sourceMappingURL=.*/, '')); await writeFile(join(out, 'voices.wasm'), program);
+for (const [name, { url, sha }] of Object.entries(VOICES)) await put(name, await known(name, url, sha), voices);
+await writeFile(join(out, 'voices.json'), JSON.stringify(voices));
 await rm(tmp, { recursive: true, force: true });
-console.log('Done. English captions now run inside the page.');
+console.log('Done. English captions now run inside the page, and meetings know who speaks.');

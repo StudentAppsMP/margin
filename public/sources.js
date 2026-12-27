@@ -25,14 +25,16 @@ const problem = (k) => Object.assign(new Error(k), PROBLEMS[k] ?? PROBLEMS.offli
 
 const SOUND = { audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } };
 /** Opens the microphone and cuts the sound into short 16 kHz pieces. The recogniser takes them from there. */
-class MicSource {
+export class MicSource {
   hasLevel = true;
+  natural = false;   // the sound as it is. The browser's filter against noise bends voices, so that one is hard to tell from another
+  get sound() { return { audio: { ...SOUND.audio, noiseSuppression: !this.natural } }; }
   constructor(on, language) { this.on = on; this.language = language; }
 
   async start() {
     if (!navigator.mediaDevices?.getUserMedia) throw problem('insecure');
     this.on.state('connecting'); this.live = true; this.begin();
-    try { this.stream = await navigator.mediaDevices.getUserMedia(SOUND); }
+    try { this.stream = await navigator.mediaDevices.getUserMedia(this.sound); }
     catch (e) { this.live = false; throw problem({ NotAllowedError: this.constructor.refused?.() ?? 'denied', SecurityError: 'denied', NotFoundError: 'nomic', OverconstrainedError: 'nomic' }[e.name] ?? 'busy'); }
     if (!this.live) return this.dropMic();
     this.watch();
@@ -53,7 +55,7 @@ class MicSource {
     this.on.state('reconnecting'); this.on.level(0);
     for (const wait of [0, 500, 1500, 3000, 5000]) {
       if (wait) await new Promise((ok) => { setTimeout(ok, wait); }); if (!this.live) return;
-      let next; try { next = await navigator.mediaDevices.getUserMedia(SOUND); } catch (e) { if (e.name === 'NotAllowedError') break; continue; }
+      let next; try { next = await navigator.mediaDevices.getUserMedia(this.sound); } catch (e) { if (e.name === 'NotAllowedError') break; continue; }
       if (!this.live || !this.node) return next.getTracks().forEach((t) => t.stop());
       try { const tap = this.ctx.createMediaStreamSource(next); this.tap?.disconnect(); tap.connect(this.node); this.tap = tap; } catch { next.getTracks().forEach((t) => t.stop()); break; }
       this.stream = next; this.watch(); this.ctx.resume(); this.on.state('live'); return;

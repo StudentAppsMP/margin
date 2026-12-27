@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { headers } from './headers.js';
-import { FILES, MODEL } from './model.js';
+import { FILES, MODEL, VOICES } from './model.js';
 
 export const HOSTS = ['https://huggingface.co', 'https://*.hf.co'];
 async function make() {
@@ -16,6 +16,8 @@ async function make() {
   const parts = [{ name: 'runtime', file: 'runtime.bin', packed: true, skip: 0, size: packed.length }], old = JSON.parse(await readFile(join(from, 'engine', 'parts.json')));
   for (const [file, sha] of Object.entries(FILES)) { const name = file.split('.')[0]; parts.push({ name, url: MODEL + file, sha, skip: 0, size: old.filter((p) => p.name === name).reduce((n, p) => n + p.size, 0) }); }
   await writeFile(join(engine, 'parts.json'), JSON.stringify(parts));
+  const program = gzipSync(await readFile(join(from, 'engine', 'voices.wasm')), { level: 9 }), was = JSON.parse(await readFile(join(from, 'engine', 'voices.json'))); await writeFile(join(engine, 'voices.bin'), program);
+  await writeFile(join(engine, 'voices.json'), JSON.stringify([{ name: 'runtime', file: 'voices.bin', packed: true, skip: 0, size: program.length }, ...Object.entries(VOICES).map(([name, v]) => ({ name, ...v, skip: 0, size: was.filter((p) => p.name === name).reduce((n, p) => n + p.size, 0) }))]));
   // Hints for claude.ai mean nothing on a page of its own.
   const page = await readFile(join(to, 'index.html'), 'utf8'); await writeFile(join(to, 'index.html'), page.replace(/<meta name="claude:search"[^>]*>\n/, '').replace(/ *<claude-share><\/claude-share>\n/, ''));
   const rule = (path, h) => `${path}\n${Object.entries(h).map(([k, v]) => `  ${k}: ${v}`).join('\n')}\n`;

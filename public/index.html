@@ -35,6 +35,8 @@
 <link rel="modulepreload" href="full.js">
 <link rel="modulepreload" href="chat.js">
 <link rel="modulepreload" href="meeting.js">
+<link rel="modulepreload" href="speakers.js">
+<link rel="modulepreload" href="voices.js">
 <link rel="modulepreload" href="cut.js">
 <link rel="modulepreload" href="pick.js">
 <link rel="modulepreload" href="settle.js">
@@ -165,7 +167,7 @@
 
   <section id="intro">
     <p id="hint"><span></span> <button id="change">Change</button></p>
-    <p id="consent" hidden>Tell everyone that Margin is writing along, and start only if they agree.</p>
+    <p id="consent" hidden>Tell everyone that Margin is writing along and tells the voices apart, and start only if they agree.</p>
     <div id="game"></div>
     <div id="empty"><div id="hero"></div><h2></h2><p></p></div>
     <div id="shelf"><h2></h2><div id="sorts" role="group" aria-label="Show" hidden></div><div id="list"></div></div>
@@ -175,7 +177,7 @@
     <div id="left">
       <section id="answer" aria-label="Answer to the latest question"></section>
       <section id="board" aria-label="To-dos, decisions and open points" hidden></section>
-      <section id="cards" aria-label="Notes" tabindex="-1"><div id="now"></div></section>
+      <section id="cards" aria-label="Notes" tabindex="-1"><div id="people" role="group" aria-label="Speakers" hidden></div><div id="now"></div></section>
     </div>
     <div id="right">
     <section id="transcript" aria-label="Live transcript">
@@ -253,6 +255,7 @@
 <dialog id="keyer" aria-labelledby="keyer-h"><form method="dialog"><h2 id="keyer-h">Keyboard shortcuts</h2><dl id="keylist"></dl><div class="ctl"><button class="go">Done</button></div></form></dialog>
 <dialog id="namer"><form method="dialog"><h2 id="namer-h">Add a course</h2><input id="cname" maxlength="60" autocomplete="off" placeholder="Course name" aria-label="Course name"><div class="ctl"><button type="button" id="cancel">Cancel</button><button class="go" id="savecourse">Save</button></div></form></dialog>
 <div id="toast" role="status" popover="manual"></div>
+<dialog id="caller" aria-labelledby="caller-h"><form method="dialog"><h2 id="caller-h">Who is this?</h2><p id="caller-said"></p><input id="called" maxlength="40" autocomplete="off" placeholder="Name" aria-label="Name"><div id="sames"><p>Or the same person as</p><div></div></div><div class="ctl"><button type="button" id="callcancel">Cancel</button><button class="go">Save</button></div></form></dialog>
 <dialog id="fixer"><form method="dialog"><h2 id="fixer-h">Correct these words</h2><p id="fixer-was"></p><input id="fixed" maxlength="200" autocomplete="off" aria-label="What was really said"><div class="ctl"><button type="button" id="fixcancel">Cancel</button><button class="go">Correct</button></div></form></dialog>
 <div id="cut" role="group" aria-label="Selected words" hidden><button id="mend"><svg><use href="#i-pen"/></svg>Correct</button><button id="cutout"><svg><use href="#i-trash"/></svg>Delete</button></div>
 <script type="module" src="app.js"></script>

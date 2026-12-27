@@ -1,5 +1,5 @@
 // The terms of service. Nobody uses Margin before agreeing to them, and a new version asks again.
-export const VERSION = '2026-12-26';
+export const VERSION = '2026-12-27';
 /** Opens the terms if this person hasn't agreed to this version yet. `read()` shows them again later. `after`: the front page comes first, and they open when it is left. */
 export function terms({ $, store, after = Promise.resolve() }) {
   const box = $('agree'), agreed = () => yes || store.get('terms')?.version === VERSION; let loaded = null, yes = false;
