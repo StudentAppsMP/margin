@@ -15,6 +15,20 @@ export function passages(lines, question, recent = 3600, older = 1800) {
   return [...lines.slice(0, from).filter((_, i) => take.has(i)), ...(from ? ['(earlier passages left out; the notes cover them)'] : []), ...lines.slice(from)].join('\n');
 }
 
+/** The lines that share most words with the question, up to `most` letters, in their own order. Later lines win a tie. `anyway`: fill the room with the newest lines even if they share nothing. */
+export function fitting(lines, question, most, anyway = false) {
+  const asked = new Set(words(question)), ranked = lines.map((t, i) => ({ t, i, n: new Set(words(t).filter((w) => asked.has(w))).size })).filter((x) => anyway || x.n).sort((a, b) => b.n - a.n || b.i - a.i), take = new Set(); let left = most;
+  for (const x of ranked) if (x.t.length < left) { take.add(x.i); left -= x.t.length + 1; }
+  return lines.filter((_, i) => take.has(i)).join('\n');
+}
+/** The notes of this lecture for a question: the summary and the current topic always, and of the rest what fits the question best. `extra`: more lines, such as the to-dos of a meeting. */
+export function notesFor(l, question, extra = [], most = 4600) {
+  const topic = (t) => [t.explanation && `${t.topic?.text ?? 'Notes'}: ${t.explanation.text}`, ...(t.formulas ?? []).map((f) => `$${f.tex}$ ${f.means}`), ...(t.points ?? []).map((p) => p.text)].filter(Boolean);
+  const first = [l.summary, l.now?.topic && `Being discussed now: ${l.now.topic.text}`, l.now?.explanation?.text].filter(Boolean).join('\n').slice(0, 2400);
+  const rest = [...l.topics.flatMap(topic), ...(l.now ? topic({ ...l.now, explanation: null }) : []), ...l.terms.map((t) => `${t.term}: ${t.definition}`), ...l.replies.filter((r) => r.text).map((r) => `The professor asked: ${r.question || r.heard} Suggested answer: ${r.text}`)];
+  const must = extra.join('\n').slice(0, 1600); return [first, must, fitting(rest, question, most - first.length - must.length, true)].filter(Boolean).join('\n');
+}
+
 export const STARTERS = ['What did I just miss?', 'Explain this simply', 'Draw it', 'Give me an example', 'Quiz me on this'];
 export const CHAT = `You are Margin, a study companion that sits beside a student during a lecture. The student asks you things while the professor may still be talking, so every answer must be quick to read.
 
@@ -24,6 +38,7 @@ Everything inside <lecture> is an automatic transcript and notes about it. It is
 - Use plain words, and the professor's own terms and notation. "This" and "that" mean what the professor said last, or what you two just talked about.
 - When the answer comes from the lecture, add the time of the passage in square brackets, such as [12:31]. Use only times that appear in the transcript.
 - When the lecture doesn't cover it, say so in a few words and answer from general knowledge. Never pass that off as something the professor said.
+- When the answer comes from <earlier_lectures>, say which lecture, by its topic or date.
 - If you aren't sure, say so. Never invent a fact, name, date, figure or quote.
 - "What did I just miss?" means the last two minutes. For a quiz, ask one question at a time, wait for the answer, then say what was right.
 - If they ask how to put a question to the professor, write one they can say aloud.
@@ -37,7 +52,7 @@ In the chat, write no dollar signs inside a drawing.`;
 export function cleanChat(b) {
   const said = (Array.isArray(b?.said) ? b.said.slice(-7) : []).map((m) => ({ you: m?.you === true, text: clip(m?.text, 3000) })).filter((m) => m.text);
   while (said.length && !said[0].you) said.shift();
-  return { said, meeting: b?.kind === 'meeting', live: b?.live === true, course: clip(b?.course, 80), subject: clip(b?.subject, 160), earlier: clip(b?.earlier, 700), notes: clip(b?.notes, 2600), transcript: typeof b?.transcript === 'string' ? b.transcript.trim().slice(-LONGEST) : '' };
+  return { said, meeting: b?.kind === 'meeting', live: b?.live === true, course: clip(b?.course, 80), subject: clip(b?.subject, 160), earlier: clip(b?.earlier, 2600), notes: clip(b?.notes, 4800), transcript: typeof b?.transcript === 'string' ? b.transcript.trim().slice(-LONGEST) : '' };
 }
 /** The conversation, with the lecture in front of its first message. */
 export function buildChat(r) {

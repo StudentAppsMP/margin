@@ -14,7 +14,7 @@ function take(s, from, to) {
   s.text = [...all.slice(0, from), ...all.slice(to)].join(' '); s.count -= n; s.closed = true;
   s.low = s.low.filter((p) => p < from || p >= to).map(move);
   if (s.fixes) s.fixes = s.fixes.filter((f) => f.i + f.n <= from || f.i >= to).map((f) => ({ ...f, i: move(f.i) }));
-  for (const k of ['sent', 'read']) if (s[k] > from) s[k] = Math.max(from, s[k] - n);
+  for (const k of ['sent', 'proof']) if (s[k] > from) s[k] = Math.max(from, s[k] - n);
   if (!s.count) { s.cut = true; s.text = ''; s.low = []; delete s.fixes; delete s.unclear; delete s.gap; }
   return out;
 }

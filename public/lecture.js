@@ -14,6 +14,7 @@ export const nameOf = (l) => l.title || l.auto || l.now?.topic?.text || (l.kind 
 
 const UNSURE = 0.45;          // a word the recogniser gives less than this is marked unclear
 const SOFT = 18, HARD = 45;   // words: end a segment at a sentence after SOFT, anywhere after HARD
+const MOUTHFUL = 700;         // words of new speech in one request. More would be squeezed into too few notes
 const GAP = 4;                // seconds of quiet that start a new segment
 export const LINGER = 60;     // seconds a question stays once the professor has moved on
 
@@ -114,6 +115,22 @@ export class Lecture {
     this.kept.push(`${id} ${norm(f.was)}`); delete this.learned[norm(f.was)]; delete this.sure[norm(f.was)]; delete this.fresh[norm(f.was)];
     return this.swap(s, f.i, f.n, f.was.split(/\s+/), null);
   }
+  /** The student writes what was really said. It counts everywhere it was heard the same wrong way, and no program changes it again. Returns how many places changed. */
+  correct(id, from, to, text) {
+    const s = this.segments.find((x) => x.id === id), now = text.trim().split(/\s+/).filter(Boolean); if (!s?.count || !now.length || from >= to || to > s.count) return 0;
+    const heard = s.text.split(/\s+/).slice(from, to).join(' '); if (heard === now.join(' ')) return 0;
+    const right = now.join(' '), wrong = norm(heard), old = (s.fixes ?? []).find((f) => f.i < to && f.i + f.n > from), keep = (x) => { const key = `${x.id} ${norm(right)}`; if (!this.kept.includes(key)) this.kept.push(key); };
+    this.kept = this.kept.filter((k) => !k.endsWith(` ${wrong}`));
+    this.swap(s, from, to - from, now, old ? (old.i === from && old.n === to - from ? old.was : null) : heard); keep(s); let n = 1;
+    // Only a changed capital or comma says nothing about other places, and a whole sentence is hardly ever said twice.
+    if (!wrong || wrong === norm(right) || to - from > 5) return n;
+    this.learned[wrong] = right.replace(/^["“(]+|[.,;:?!)"”…]+$/g, ''); this.sure[wrong] = 2; const k = wrong.split(' ').length;
+    if (this.always(wrong, Infinity)) for (const x of this.segments) for (let p = 0, all = x.count ? x.text.split(/\s+/) : []; p + k <= all.length; p++) {
+      if (norm(all.slice(p, p + k).join(' ')) !== wrong || (x.fixes ?? []).some((f) => f.i < p + k && f.i + f.n > p)) continue;
+      const end = /[.,;:?!)"”…]+$/.exec(all[p + k - 1])?.[0] ?? ''; this.swap(x, p, k, `${this.learned[wrong]}${end}`.split(' '), all.slice(p, p + k).join(' ')); keep(x); all = x.text.split(/\s+/); p += now.length - 1; n++;
+    }
+    return n;
+  }
   swap(s, i, k, now, was) {
     const words = s.text.split(/\s+/), at = words.slice(0, i).join(' ').length + (i ? 1 : 0), before = s.text.length, by = now.length - k;
     const move = (p) => (p >= i + k ? p + by : p), clear = (p, n = 1) => p >= i + k || p + n <= i;
@@ -149,7 +166,9 @@ export class Lecture {
     const spoken = this.segments.filter((s) => s.count);
     let from = spoken.findIndex((s) => s.count > s.sent);
     if (from < 0) from = spoken.length;
-    const pick = spoken.slice(Math.max(0, from - 2)).slice(-60);
+    // After a long stretch without an AI there is more than fits. The oldest goes first, so that nothing is left out and nothing is sent twice.
+    const pick = spoken.slice(Math.max(0, from - 2), from); let words = 0;
+    for (const s of spoken.slice(from)) { if (words && (words + s.count - s.sent > MOUTHFUL || pick.length >= 60)) break; pick.push(s); words += s.count - s.sent; }
     const req = {
       notes: this.now ? [this.now.explanation?.text, ...(this.now.formulas ?? []).map((f) => `$${f.tex}$`), ...this.now.points.slice(-8).map((p) => `- ${p.text}`)].filter(Boolean).join('\n').slice(0, 1800) : '', drawn: this.topics.concat(this.now ?? []).flatMap((t) => (t.figures ?? []).map((f) => f.title)).slice(-8),
       subject: this.title, topic: this.now?.topic?.text ?? '', title: this.auto, summary: this.summary,
@@ -235,7 +254,7 @@ export class Lecture {
     const from = (q) => `${md(q.text)} ${md(q.why)} (from ${time(q.seg)}${q.quote ? `: "${md(q.quote)}"` : ''})`, sets = [['Still open', this.questions, from], ['Asked', this.asked, from], ['Answered by the professor', this.answered, (q) => `${from(q)}, answered at ${clock(q.at)}`], ['Not asked', this.missed, from]].filter((x) => x[1].length);
     if (sets.length) out.push(`${h(1)} Questions`, 'Suggested by AI.', ...sets.flatMap(([name, l, f]) => [`${h(2)} ${name}`, list(l, f)]));
     const fixed = this.segments.flatMap((s) => (s.fixes ?? []).map((f) => `"${md(f.was)}" to "${md(s.text.split(/\s+/).slice(f.i, f.i + f.n).join(' '))}" (${clock(s.t)})`));
-    out.push(`${h(1)} Transcript`, this.meeting ? 'Recognised automatically. It does not say who is speaking.' : "The professor's words, recognised automatically.", ...(fixed.length ? [`Put right automatically: ${fixed.join('; ')}.`] : []), ...this.segments.filter((s) => !s.cut).map((s) => (s.gap ? `[${clock(s.t)}] (about ${s.gap} seconds of audio missed)` : `[${clock(s.t)}] ${md(s.text)}${s.unclear ? ` (unclear audio: ${md(s.unclear)})` : ''}`)));
+    out.push(`${h(1)} Transcript`, this.meeting ? 'Recognised automatically. It does not say who is speaking.' : "The professor's words, recognised automatically.", ...(fixed.length ? [`Put right: ${fixed.join('; ')}.`] : []), ...this.segments.filter((s) => !s.cut).map((s) => (s.gap ? `[${clock(s.t)}] (about ${s.gap} seconds of audio missed)` : `[${clock(s.t)}] ${md(s.text)}${s.unclear ? ` (unclear audio: ${md(s.unclear)})` : ''}`)));
     return out.join('\n\n');
   }
 
@@ -274,10 +293,19 @@ function pickRelevant(lines, segments, max) {
     .sort((a, b) => b.n - a.n || b.i - a.i).slice(0, max).sort((a, b) => a.i - b.i).map((x) => x.t);
 }
 
+/** What a course's earlier lectures hold for a question to Margin: everything that was explained in them, each line with its lecture. */
+export function courseNotes(lectures, current) {
+  return before(lectures, current).flatMap((l) => { const name = dated(l), topics = [...(l.topics ?? []), ...(l.now ? [l.now] : [])]; return [
+    l.summary, ...topics.flatMap((t) => [t.explanation && `${t.topic?.text ?? ''}: ${t.explanation.text}`, ...(t.points ?? []).map((p) => p.text), ...(t.formulas ?? []).map((f) => `$${f.tex}$ ${f.means}`)]), ...(l.terms ?? []).map((t) => `${t.term}: ${t.definition}`),
+    ...LISTS.flatMap(([k, title]) => (l[k] ?? []).map((x) => `${title}: ${x.text}${owner(x) ? ` (${owner(x)})` : ''}${x.done ? ', done' : ''}`)), ...(l.replies ?? []).filter((r) => r.text).map((r) => `Asked by the professor: ${r.question || r.heard} ${r.text}`),
+  ].filter(Boolean).map((t) => `${name}: ${t}`); });
+}
+/** The course's lectures before this one, oldest first. */
+const before = (lectures, current) => lectures.filter((l) => l.id !== current.id && current.course && l.course === current.course && (l.kind ?? '') === (current.kind ?? '') && l.started < current.started).sort((a, b) => a.started - b.started);
+const dated = (l) => `${new Date(l.started).toISOString().slice(0, 10)}${l.title || l.auto ? ` ${l.title || l.auto}` : ''}`;
 /** What the professor already explained or answered in this course's other lectures. */
 export function courseMemory(lectures, current) {
-  const past = lectures.filter((l) => l.id !== current.id && current.course && l.course === current.course && (l.kind ?? '') === (current.kind ?? '') && l.started < current.started).sort((a, b) => a.started - b.started);
-  const name = (l) => `${new Date(l.started).toISOString().slice(0, 10)}${l.title || l.auto ? ` ${l.title || l.auto}` : ''}`;
+  const past = before(lectures, current), name = dated;
   return {
     count: past.length,
     summaries: past.slice(-8).filter((l) => l.summary).map((l) => `${l.kind === 'meeting' ? 'Meeting' : 'Lecture'} ${name(l)}, summary: ${l.summary}`.slice(0, 700)),
@@ -287,20 +315,24 @@ export function courseMemory(lectures, current) {
   };
 }
 
+const LEFT = 6;   // fewer words than this aren't worth another request
 /** Decides when to ask Claude: after enough new finished speech, one request at a time, never on a bare timer. */
 export class Pacer {
-  constructor({ ask, onState, prior, clock, now = () => Date.now(), firstWords = 45, words = 200, gap = 70000 }) { Object.assign(this, { ask, onState, prior, clock, now, firstWords, words, gap }); this.reset(); }
-  reset() { this.ctl?.abort(); this.ctl = null; this.busy = false; this.last = -Infinity; this.holdUntil = 0; this.fails = 0; this.blocked = null; this.runs = 0; this.again = false; }
+  constructor({ ask, onState, prior, clock, now = () => Date.now(), firstWords = 45, words = 200, gap = 70000, soon = 15000 }) { Object.assign(this, { ask, onState, prior, clock, now, firstWords, words, gap, soon }); this.reset(); }
+  reset() { this.ctl?.abort(); this.ctl = null; this.busy = false; this.last = -Infinity; this.holdUntil = 0; this.fails = 0; this.blocked = null; this.runs = 0; this.again = this.all = false; }
   due(lecture) {
     // The quick answer to a question asked aloud is checked along with the notes: a round of its own would cost as much as all of them.
     const need = lecture.now || lecture.questions.length ? this.words : this.firstWords;
-    return !this.busy && !this.blocked && this.now() >= this.holdUntil && this.now() - this.last >= this.gap && lecture.unsent() >= need;
+    return !this.busy && !this.blocked && this.now() >= this.holdUntil && this.now() - this.last >= (lecture.unsent() > MOUTHFUL ? this.soon : this.gap) && lecture.unsent() >= need;   // far behind: catch up
   }
   /** Drops the notes being written, because what they are based on has changed. Returns whether there were any. */
   cancel() { const was = this.busy; this.ctl?.abort(); this.ctl = null; this.busy = this.again = false; if (was) this.onState('dropped'); return was; }
   tick(lecture) { if (this.due(lecture)) return this.run(lecture); }
-  /** force: the student asked, or the lecture stopped with something left to explain. */
-  async run(lecture, { force = false } = {}) {
+  /** The lecture is paused or over. What is left is still explained, also when the first try failed. */
+  finish(lecture) { if (this.all && !this.busy && !this.blocked && this.fails < 6 && this.now() >= this.holdUntil) { if (lecture.unsent() >= LEFT) return this.run(lecture); this.all = false; } }
+  /** force: the student asked, or the lecture stopped with something left to explain. all: go on until everything has been explained. */
+  async run(lecture, { force = false, all = false } = {}) {
+    this.all ||= all;
     if (this.busy) { this.again ||= force; return; }
     if (force) { this.blocked = null; this.holdUntil = 0; }
     if (!lecture.unsent()) return;
@@ -311,6 +343,7 @@ export class Pacer {
       const insight = await this.ask(req, ctl.signal, (d) => { if (!ctl.signal.aborted) this.onState('draft', d); });
       if (ctl.signal.aborted) return;
       lecture.apply(insight, sent, this.clock?.()); this.fails = 0; this.runs++; this.busy = false; this.onState('ready', insight);
+      if (this.all && lecture.unsent() >= LEFT) return this.run(lecture); this.all = false;
     } catch (e) {
       if (ctl.signal.aborted) return;
       this.busy = false; this.fails++;

@@ -253,7 +253,8 @@
 <dialog id="keyer" aria-labelledby="keyer-h"><form method="dialog"><h2 id="keyer-h">Keyboard shortcuts</h2><dl id="keylist"></dl><div class="ctl"><button class="go">Done</button></div></form></dialog>
 <dialog id="namer"><form method="dialog"><h2 id="namer-h">Add a course</h2><input id="cname" maxlength="60" autocomplete="off" placeholder="Course name" aria-label="Course name"><div class="ctl"><button type="button" id="cancel">Cancel</button><button class="go" id="savecourse">Save</button></div></form></dialog>
 <div id="toast" role="status" popover="manual"></div>
-<button id="cut" hidden><svg><use href="#i-trash"/></svg>Delete</button>
+<dialog id="fixer"><form method="dialog"><h2 id="fixer-h">Correct these words</h2><p id="fixer-was"></p><input id="fixed" maxlength="200" autocomplete="off" aria-label="What was really said"><div class="ctl"><button type="button" id="fixcancel">Cancel</button><button class="go">Correct</button></div></form></dialog>
+<div id="cut" role="group" aria-label="Selected words" hidden><button id="mend"><svg><use href="#i-pen"/></svg>Correct</button><button id="cutout"><svg><use href="#i-trash"/></svg>Delete</button></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

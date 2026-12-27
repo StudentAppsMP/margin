@@ -1,7 +1,7 @@
 import { terms } from './agree.js';
 import { front } from './welcome.js';
 import { cut } from './cut.js';
-import { Lecture, Pacer, clock, countWords, courseMarkdown, courseMemory, grow as growNotes, nameOf } from './lecture.js';
+import { Lecture, Pacer, clock, countWords, courseMarkdown, courseMemory, courseNotes, grow as growNotes, nameOf } from './lecture.js';
 import { Typer } from './typer.js';
 import { PageSource, DictationSource, BrowserSource } from './sources.js';
 import { viewersClaude } from './brain.js';
@@ -11,8 +11,9 @@ import { member } from './member.js';
 import { Shelf } from './shelf.js';
 import { Ear, LEAVES, distance, readAnswer } from './quick.js';
 import { norm } from './insights.js';
+import { around, look, terms as searched } from './search.js';
 import { LISTS, MEETING_STARTERS, owner, recap, strike } from './meeting.js';
-import { STARTERS, passages, readChat } from './chat.js';
+import { STARTERS, fitting, notesFor, passages, readChat } from './chat.js';
 import { draw as drawFigure } from './figure.js';
 import { Full, mayAsk } from './full.js';
 import { dress } from './pick.js';
@@ -114,6 +115,9 @@ async function detect() {
 function newBrain(brain) { realBrain = brain; pacer.blocked = null; pacer.holdUntil = 0; proof.until = 0; choosePace(); renderInsight(); renderAnswer(); renderNotes(); renderChat(); }
 
 /* ---------- session ---------- */
+let loud = 0, quiet = false;   // when there was last any sound, and whether there has been none for a while
+/** A muted microphone gives perfect silence. Better to say so after half a minute than after the lecture. */
+function listenFor() { if (!source?.hasLevel || mic !== 'live') { loud = 0; return; } loud ||= Date.now(); if (!quiet && Date.now() - loud > 25000) { quiet = true; renderNotes(); } }
 let still = 0;   // set when words stop coming: the speaker has paused
 const events = (me) => {
   const mine = (f) => (...a) => { if (source === me.src) f(...a); };
@@ -126,7 +130,7 @@ const events = (me) => {
       if (s === 'idle' && phase === 'live') settle('paused');
       render();
     }),
-    level: mine((v) => { const bars = document.querySelectorAll('.wave b'); bars.forEach((b, i) => b.style.setProperty('--l', Math.min(1, v * 1.8 * [.5, .8, 1, .75, .45][i]).toFixed(2))); }),
+    level: mine((v) => { if (v > .004) { loud = Date.now(); if (quiet) { quiet = false; renderNotes(); } } const bars = document.querySelectorAll('.wave b'); bars.forEach((b, i) => b.style.setProperty('--l', Math.min(1, v * 1.8 * [.5, .8, 1, .75, .45][i]).toFixed(2))); }),
     gap: mine((n) => { lecture.addGap(n, elapsed()); write(); }),
     behind: mine((n) => { behind = n; renderNotes(); }),
     fail: mine((p) => { trouble = p; render(); }),
@@ -165,7 +169,7 @@ function start() {
     me.src = source;
   }
   if (phase === 'idle') body.classList.add('folded');
-  phase = 'starting'; follow = true;
+  phase = 'starting'; follow = true; pacer.all = false; loud = 0; quiet = false;
   // Called straight from the click, with nothing awaited first: browsers insist on it.
   const s = source;
   Promise.resolve(mayAsk(s.start(), store.get('ok.mic'), () => store.set('ok.mic', true)).work).catch((e) => { if (source !== s) return; if (phase === 'live') settle('paused'); phase = lecture.segments.length ? 'paused' : 'idle'; mic = 'idle'; dropSource(); trouble = e.title ? e : { title: 'Couldn’t start listening', body: 'Try again. If it keeps happening, reload the page.' }; render(); });
@@ -184,13 +188,13 @@ async function halt(to) {
   if (to === 'done') dropSource();
   settle(to); write(); return true;
 }
-async function pause() { buzz(); if (await halt('paused')) { proofread(true); if (lecture.unsent() >= 12) pacer.run(lecture); render(); } }
+async function pause() { buzz(); if (await halt('paused')) { proofread(true); if (lecture.unsent() >= 12) pacer.run(lecture, { all: true }); render(); } }
 async function stop() {
   buzz();
   if (!(await halt('done'))) return;
   if (!lecture.segments.length) return fresh();
   body.classList.remove('folded');
-  proofread(true); if (pacer.brain && lecture.unsent() >= 6) pacer.run(lecture, { force: true });
+  proofread(true); if (pacer.brain && lecture.unsent() >= 6) pacer.run(lecture, { force: true, all: true });
   render(); if (meeting()) renderInsight(); renderSaved();
 }
 function fresh(over = {}) {
@@ -264,8 +268,9 @@ let sort = '';   // the list shows only 'lecture' or 'meeting', or '' for both
 function renderList() {
   const both = new Set(lectures().filter((l) => !here || l.course === here).map((l) => thing(l))).size > 1; if (!both) sort = '';
   $('sorts').hidden = !both; $('sorts').replaceChildren(...[['', 'All'], ['lecture', 'Lectures'], ['meeting', 'Meetings']].map(([k, name]) => { const b = el('button', { textContent: name, on: () => { sort = k; renderList(); [...$('sorts').children].find((x) => x.textContent === name)?.focus(); } }); b.setAttribute('aria-pressed', sort === k); return b; }));
-  const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean), all = lectures().filter((l) => (here ? l.course === here : true)), mine = sort ? all.filter((l) => thing(l) === sort) : all;
-  const text = (l) => [nameOf(l), l.description, l.summary, courseName(l.course), ...(l.terms ?? []).map((t) => t.term), ...LISTS.flatMap(([k]) => (l[k] ?? []).map((x) => `${x.text} ${x.who ?? ''}`)), ...l.segments.map((s) => s.text)].join(' ').toLowerCase(), found = words.length ? mine.filter((l) => { const t = text(l); return words.every((w) => t.includes(w)); }) : mine;
+  const words = searched($('search').value), all = lectures().filter((l) => (here ? l.course === here : true)), mine = sort ? all.filter((l) => thing(l) === sort) : all;
+  const hits = new Map(); if (words.length) for (const l of mine) { const h = look(l, words, courseName(l.course)); if (h) hits.set(l, h.hit); }
+  const found = words.length ? mine.filter((l) => hits.has(l)) : mine;
   const home = !here && !listing && !words.length;   // the start page has the game instead of the lectures; a search still finds them from there
   $('getcourse').hidden = !mine.length || home; $('game').hidden = !home; $('empty').hidden = home || mine.length > 0 || words.length > 0; $('shelf').hidden = home || !$('empty').hidden;
   $('empty').querySelector('h2').textContent = here ? 'Nothing recorded here yet' : 'No lectures yet';
@@ -274,8 +279,8 @@ function renderList() {
   let last = '';
   $('list').replaceChildren(...found.flatMap((l) => {
     const del = el('button', { cls: 'icon', ariaLabel: `Delete ${nameOf(l)}`, on: () => twice(del, `Press again to delete this ${thing(l)}`, () => { shelf.drop(l.id); cloud?.gone('lecture', l.id); if (parked?.id === l.id) { parked = null; store.set('open', null); renderNotes(); } renderSaved(); }) }, icon('trash'));
-    const hit = words.length && passage(l, words), about = [!here && courseName(l.course), hit || l.description].filter(Boolean).join(': '), when = words.length ? '' : span(l.started), head = when && when !== last ? el('h2', { textContent: when }) : null; last = when;
-    return [head, el('div', {}, el('button', { cls: 'open', on: () => open(l.id) }, el('span', {}, el('b', {}, l.kind === 'meeting' ? el('i', { cls: 'tag', textContent: 'Meeting' }) : null, nameOf(l)), about ? el('small', { textContent: about }) : null), el('time', { textContent: day(l.started) }), el('time', { textContent: parked?.id === l.id ? 'Paused' : clock(l.seconds) })), del)].filter(Boolean);
+    const at = hits.get(l), hit = at && passage(l, at), about = [!here && courseName(l.course), hit || l.description].filter(Boolean).join(': '), when = words.length ? '' : span(l.started), head = when && when !== last ? el('h2', { textContent: when }) : null; last = when;
+    return [head, el('div', {}, el('button', { cls: 'open', on: () => { open(l.id); if (at?.seg && lecture.id === l.id) jump(at.seg); } }, el('span', {}, el('b', {}, l.kind === 'meeting' ? el('i', { cls: 'tag', textContent: 'Meeting' }) : null, nameOf(l)), about ? el('small', { textContent: about }) : null), el('time', { textContent: day(l.started) }), el('time', { textContent: parked?.id === l.id ? 'Paused' : clock(l.seconds) })), del)].filter(Boolean);
   }));
 }
 /** Under which heading a lecture stands: the last days by name, everything older by its month. */
@@ -283,10 +288,10 @@ function span(t) {
   const d = new Date(t), now = new Date(), days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
   return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? 'Last seven days' : d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() ? 'Earlier this month' : d.toLocaleDateString(undefined, { month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
-/** The words around the first place where the search was said, or nothing when it is only in the title or the notes. */
-function passage(l, words) {
-  const s = l.segments.find((x) => words.some((w) => x.text.toLowerCase().includes(w))); if (!s) return '';
-  const at = Math.min(...words.map((w) => s.text.toLowerCase().indexOf(w)).filter((i) => i >= 0)), from = at < 40 ? 0 : s.text.lastIndexOf(' ', at - 24) + 1; return `“${from ? '…' : ''}${s.text.slice(from, from + 150)}” at ${clock(s.t)}`;
+/** The words around the first place where the search was said, or was noted. */
+function passage(l, hit) {
+  const s = l.segments.find((x) => x.id === hit.seg), words = plain(around(hit)), when = s ? ` at ${clock(s.t)}` : '';
+  return hit.what === 'said' ? `“${words}”${when}` : `${{ note: 'In the notes', answer: 'In an answer', chat: 'In the chat' }[hit.what]}${when}: ${words}`;
 }
 $('search').addEventListener('input', renderList); $('search').addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'Enter') { const b = $('list').querySelector('.open'); if (b) { e.preventDefault(); b.focus(); if (e.key === 'Enter') b.click(); } } if (e.key === 'Escape' && $('search').value) { e.preventDefault(); $('search').value = ''; renderList(); } });
 let naming = null;
@@ -330,8 +335,9 @@ function renderAbout() {
 }
 function renderTime() { $('time').textContent = clock(elapsed()); }
 function beat() {
+  if (phase === 'paused' || phase === 'done') return void pacer.finish(lecture);
   if (phase !== 'live') return;
-  renderTime(); pacer.tick(lecture);
+  renderTime(); pacer.tick(lecture); listenFor();
   const over = lecture.questions.filter((q) => q.leaves != null && q.leaves <= elapsed()).some((q) => q.id === asking);
   if (lecture.expire(elapsed())) { save(); if (over) nextBest(); } else renderCountdown();
 }
@@ -428,6 +434,7 @@ function renderNotes() {
   if (parked) out.push(el('div', { cls: 'note' }, el('p', {}, el('b', { textContent: nameOf(parked) }), ` is paused at ${clock(parked.seconds)}.`), el('button', { cls: 'mini', textContent: 'End it', on: endParked }), el('button', { cls: 'mini back', textContent: 'Go back to it', on: unpark })));
   if (!realBrain && !onClaude && known && !nagged && phase === 'idle') out.push(el('div', { cls: 'note' }, el('p', {}, el('b', { textContent: 'The transcript works without an account. ' }), 'AI notes, answers and corrections need an AI account of yours, or an API key from any AI service.'), el('button', { cls: 'mini back', textContent: 'Connect', on: () => you.show() }), el('button', { cls: 'icon', ariaLabel: 'Not now', on: () => { nagged = true; renderNotes(); } }, icon('x'))));
   if (trouble) out.push(el('div', { cls: 'note bad' }, el('p', {}, el('b', { textContent: `${trouble.title}. ` }), trouble.body ?? ''), el('button', { cls: 'icon', ariaLabel: 'Dismiss', on: () => { trouble = null; renderNotes(); } }, icon('x'))));
+  if (quiet && phase === 'live') out.push(el('div', { cls: 'note bad' }, el('p', {}, el('b', { textContent: 'No sound is coming in. ' }), 'The microphone may be muted, or the wrong one is chosen. Check it in your system settings; Margin carries on as soon as it hears something.')));
   if (behind) out.push(el('div', { cls: 'note' }, el('p', { textContent: `Captions are about ${behind} seconds behind. They will catch up; nothing is lost.` })));
   const key = out.map((n) => n.textContent).join('|'); if (key === renderNotes.key) return; renderNotes.key = key;
   $('notes').replaceChildren(...out);
@@ -463,7 +470,7 @@ function pick() {
   const sel = getSelection(), range = sel.rangeCount && !sel.isCollapsed && sel.getRangeAt(0), box = $('segs');
   const all = range && range.intersectsNode(box) && box.contains(range.commonAncestorContainer) ? [...rows.values()].filter((r) => range.intersectsNode(r.txt)).map((r) => within(r, range)).filter(Boolean) : [];
   picked = all.length ? { parts: all.filter((p) => p.from < p.to), late: all.some((p) => p.late) } : null;
-  const b = $('cut'); b.hidden = !picked; if (!picked) return;
+  const b = $('cut'); b.hidden = !picked; if (!picked) return; $('mend').hidden = !(picked.parts.length === 1 && !picked.late && picked.parts[0].to - picked.parts[0].from <= 12 && !lecture.segments.find((s) => s.id === picked.parts[0].id)?.gap);
   const r = range.getBoundingClientRect(), f = $('scroll').getBoundingClientRect(), touch = matchMedia('(pointer:coarse)').matches, h = b.offsetHeight, w = b.offsetWidth;
   // Above the words, or below them on a phone, where the system's own menu sits above.
   const over = Math.max(r.top, f.top) - h - 8, under = Math.min(r.bottom, f.bottom) + (touch ? 22 : 8);
@@ -471,12 +478,28 @@ function pick() {
 }
 document.addEventListener('selectionchange', pick); $('scroll').addEventListener('scroll', () => picked && pick(), { passive: true }); addEventListener('resize', () => picked && pick());
 $('cut').addEventListener('pointerdown', (e) => e.preventDefault());   // keeps the selection
-$('cut').addEventListener('click', cutPicked);
+$('cutout').addEventListener('click', cutPicked); $('mend').addEventListener('click', mendPicked);
 function cutPicked() {
   if (!picked) return; const { parts, late } = picked;
   if (!parts.length) return toast('Those words are still being written. Try again in a moment.');
   getSelection().removeAllRanges(); pick(); remove(parts, { late });
 }
+let mending = null;   // the words that are being corrected by hand
+function mendPicked() {
+  const p = picked?.parts[0], s = p && lecture.segments.find((x) => x.id === p.id); if (!s) return;
+  const was = s.text.split(/\s+/).slice(p.from, p.to).join(' '); mending = { l: lecture, ...p, was }; getSelection().removeAllRanges(); pick();
+  $('fixer-was').textContent = `Heard as “${was}”`; $('fixed').value = was; $('fixer').showModal(); $('fixed').select();
+}
+$('fixcancel').addEventListener('click', () => $('fixer').close());
+$('fixer').firstChild.addEventListener('submit', async (e) => {
+  e.preventDefault(); const m = mending, text = $('fixed').value.trim(); if (!text) return $('fixed').focus(); $('fixer').close(); mending = null;
+  await Study.load().catch(() => {});   // tells ordinary words, which may be right elsewhere, from the others
+  if (!m || m.l !== lecture) return;
+  // The lecture went on while this was being typed, so the words may have moved.
+  const s = lecture.segments.find((x) => x.id === m.id), all = s?.text.split(/\s+/) ?? [], k = m.to - m.from, spots = all.map((_, i) => i).filter((i) => all.slice(i, i + k).join(' ') === m.was); if (!spots.length) return toast('Those words have changed in the meantime');
+  const from = spots.reduce((a, b) => (Math.abs(b - m.from) < Math.abs(a - m.from) ? b : a)), n = lecture.correct(m.id, from, from + k, text); if (!n) return;
+  write(); for (let i = 0; i < cur; i++) paint(i); save(); toast(n > 1 ? `Corrected in ${n} places` : 'Corrected. Margin remembers it');
+});
 /** Deletes from the transcript, and from the notes what rests on it. The words are gone from storage at once; Undo holds them in memory for a few seconds. */
 function remove(parts, { keepNotes = false, late = false } = {}) {
   const l = lecture, top = $('scroll').scrollTop, was = pacer.busy, back = cut(l, parts, { keepNotes }); if (!back) return toast('Those words are still being written. Try again in a moment.');
@@ -529,13 +552,13 @@ const figures = (l) => l.map((f) => { const e = keyed(drawing(f), `g${f.title}`)
 let byHand = false;   // the person asked for new notes, so it is said that they are being written
 function renderInsight() {
   // The first notes appear as they are written. Later ones are put in whole, so that nothing moves while it is being read.
-  byHand &&= thinking; const now = lecture.now, d = now ? null : draft, turn = Boolean(d?.moved && now?.topic), notes = [], words = lecture.segments.length > 0;
+  byHand = thinking && (byHand || (pacer.all && phase === 'done')); const now = lecture.now, d = now ? null : draft, turn = Boolean(d?.moved && now?.topic), notes = [], words = lecture.segments.length > 0;
   // While new notes are being written, show them as far as they are.
   const n = d ? growNotes(turn ? null : now, d) : now, earlier = [...lecture.topics, ...(turn ? [now] : [])], past = earlier.length;
   const mine = [...lecture.terms.filter((t) => (t.topic ?? past) === past), ...(d?.terms ?? [])].reverse();
   const status = byHand ? 'Updating the notes…' : aiTrouble && lecture.now && busy() ? (pacer.brain ? aiTrouble.message : 'No AI connected, so these notes stand still') : lecture.now ? 'AI notes, can be wrong' : '';
   if (meeting()) return renderMinutes(n, earlier, status);
-  notes.push(el('header', {}, el('span', { id: 'ai', textContent: status, title: status }), el('button', { cls: 'mini', id: 'update', textContent: 'Update now', disabled: byHand || !words || !pacer.brain, hidden: phase === 'done' && !lecture.unsent(), on: () => { if (!lecture.unsent()) return toast('The notes are up to date'); byHand = true; if (thinking) renderInsight(); pacer.run(lecture, { force: true }); } }), el('button', { cls: 'mini', id: 'copy', disabled: !words, on: () => download(nameOf(lecture), lecture.toMarkdown()) }, icon('down'), 'Download')));
+  notes.push(el('header', {}, el('span', { id: 'ai', textContent: status, title: status }), el('button', { cls: 'mini', id: 'update', textContent: 'Update now', disabled: byHand || !words || !pacer.brain, hidden: phase === 'done' && !lecture.unsent(), on: () => { if (!lecture.unsent()) return toast('The notes are up to date'); byHand = true; if (thinking) renderInsight(); pacer.run(lecture, { force: true, all: phase !== 'live' }); } }), el('button', { cls: 'mini', id: 'copy', disabled: !words, on: () => download(nameOf(lecture), lecture.toMarkdown()) }, icon('down'), 'Download')));
   if (n?.topic) notes.push(el('h2', {}, ...setAll(n.topic.text)));
   if (n?.explanation) notes.push(el('p', { cls: 'lead' }, ...setAll(n.explanation.text), ' ', ts(n.explanation.seg)));
   if (n?.formulas?.length) notes.push(formulas(n.formulas));
@@ -558,7 +581,7 @@ const ticked = (x) => { x.done = !x.done; save(); renderBoard(); };
 function renderMinutes(n, earlier, status) {
   const words = lecture.segments.length > 0, has = Boolean(n) || LISTS.some(([k]) => lecture[k].length), out = [];
   out.push(el('header', {}, el('span', { id: 'ai', textContent: status.replace('AI notes', 'AI minutes').replace('the notes', 'the minutes'), title: status }),
-    el('button', { cls: 'mini', id: 'update', textContent: 'Update now', disabled: byHand || !words || !pacer.brain, hidden: phase === 'done' && !lecture.unsent(), on: () => { if (!lecture.unsent()) return toast('The minutes are up to date'); byHand = true; if (thinking) renderInsight(); pacer.run(lecture, { force: true }); } }),
+    el('button', { cls: 'mini', id: 'update', textContent: 'Update now', disabled: byHand || !words || !pacer.brain, hidden: phase === 'done' && !lecture.unsent(), on: () => { if (!lecture.unsent()) return toast('The minutes are up to date'); byHand = true; if (thinking) renderInsight(); pacer.run(lecture, { force: true, all: phase !== 'live' }); } }),
     has ? el('button', { cls: 'mini', id: 'recap', title: 'Copy the summary, to-dos, decisions and open points', on: () => copy(recap(lecture, nameOf(lecture), day(lecture.started)), 'Copied. Paste it into a message or an email') }, icon('copy'), 'Copy') : null,
     el('button', { cls: 'mini', id: 'copy', disabled: !words, on: () => download(nameOf(lecture), lecture.toMarkdown()) }, icon('down'), 'Download')));
   const point = (t, k, now) => keyed(el('article', { cls: now ? 'point now' : 'point' }, t.topic ? ts(t.topic.seg) : el('span'), el('div', {}, el('h2', {}, ...setAll(t.topic?.text ?? 'Minutes')), t.explanation ? el('p', {}, ...setAll(t.explanation.text)) : null, t.points?.length ? el('ul', {}, ...t.points.map((p) => el('li', {}, ...setAll(p.text), ' ', ts(p.seg)))) : null)), k);
@@ -715,9 +738,11 @@ async function reply() {
   const l = lecture, ctl = (chatting = new AbortController()); let m = null; failed = ''; renderChat(); $('log').scrollTop = $('log').scrollHeight;
   const put = (text) => { if (ctl.signal.aborted || l !== lecture || !text.trim()) return; if (!m) l.chat.push((m = { you: false, text: '' })); m.text = text; renderChat(); };
   try {
-    const memory = courseMemory(lectures(), l), say = passages(l.segments.filter((s) => s.count).map((s) => `[${clock(s.t)}] ${s.text}`), l.chat.filter((m) => m.you).slice(-2).map((m) => m.text).join(' ')) + (l.partial ? `\n[${clock(l.partial.at)}] ${l.partial.text}` : '');
-    const notes = [l.summary, ...(l.meeting ? LISTS.flatMap(([k, title]) => l[k].map((x) => `${title}: ${x.text}${owner(x) ? ` (${owner(x)})` : ''}${x.done ? ', done' : ''}`)) : []), ...l.terms.map((t) => `${t.term}: ${t.definition}`), ...l.replies.map((r) => `The professor asked: ${r.question || r.heard} Suggested answer: ${r.text}`)].filter(Boolean).join('\n');
-    put(await talker().chat({ kind: l.kind, said: l.chat.map(({ you, text }) => ({ you, text })), live: busy(), course: place(l), subject: l.title || l.auto, earlier: (memory.summaries ?? []).join('\n'), notes, transcript: say }, ctl.signal, put));
+    const say = passages(l.segments.filter((s) => s.count).map((s) => `[${clock(s.t)}] ${s.text}`), l.chat.filter((m) => m.you).slice(-2).map((m) => m.text).join(' ')) + (l.partial ? `\n[${clock(l.partial.at)}] ${l.partial.text}` : '');
+    const question = l.chat.filter((m) => m.you).slice(-2).map((m) => m.text).join(' '), notes = notesFor(l, question, l.meeting ? LISTS.flatMap(([k, title]) => l[k].map((x) => `${title}: ${x.text}${owner(x) ? ` (${owner(x)})` : ''}${x.done ? ', done' : ''}`)) : []);
+    // The last lecture in short, and from all of them what fits the question.
+    const last = (courseMemory(lectures(), l).summaries.at(-1) ?? '').slice(0, 700), earlier = [last, fitting(courseNotes(lectures(), l), question, 1800)].filter(Boolean).join('\n');
+    put(await talker().chat({ kind: l.kind, said: l.chat.map(({ you, text }) => ({ you, text })), live: busy(), course: place(l), subject: l.title || l.auto, earlier, notes, transcript: say }, ctl.signal, put));
     if (!m && !ctl.signal.aborted) throw new Error('empty');
   } catch (e) { if (!ctl.signal.aborted) failed = e.permanent || e.wait || e.code === 'odd' ? e.message : `${you.name} didn’t answer.`; }
   if (chatting === ctl) chatting = null; if (l === lecture) renderChat(); if (l === lecture) save();

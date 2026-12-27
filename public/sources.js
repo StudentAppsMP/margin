@@ -23,6 +23,7 @@ export const PROBLEMS = {
 const whenBack = (f) => { const go = () => { if (!document.hidden) { off(); f(); } }, off = () => document.removeEventListener('visibilitychange', go); document.addEventListener('visibilitychange', go); return off; };
 const problem = (k) => Object.assign(new Error(k), PROBLEMS[k] ?? PROBLEMS.offline);
 
+const SOUND = { audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } };
 /** Opens the microphone and cuts the sound into short 16 kHz pieces. The recogniser takes them from there. */
 class MicSource {
   hasLevel = true;
@@ -31,10 +32,10 @@ class MicSource {
   async start() {
     if (!navigator.mediaDevices?.getUserMedia) throw problem('insecure');
     this.on.state('connecting'); this.live = true; this.begin();
-    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
+    try { this.stream = await navigator.mediaDevices.getUserMedia(SOUND); }
     catch (e) { this.live = false; throw problem({ NotAllowedError: this.constructor.refused?.() ?? 'denied', SecurityError: 'denied', NotFoundError: 'nomic', OverconstrainedError: 'nomic' }[e.name] ?? 'busy'); }
     if (!this.live) return this.dropMic();
-    this.stream.getTracks()[0].onended = () => { if (this.live) this.abandon('unplugged'); };
+    this.watch();
     this.ctx = new AudioContext(); this.ctx.resume();
     try { await this.ctx.audioWorklet.addModule(new URL('./worklet.js', import.meta.url)); } catch { this.abandonQuietly(); throw problem('offline'); }
     if (!this.live) return this.dropMic();
@@ -44,10 +45,23 @@ class MicSource {
     this.node.port.onmessage = ({ data }) => { if (last && data.t - last > 3) this.on.gap(data.t - last); last = data.t; this.on.level(data.peak); if (data.pcm) this.push(data.pcm); };
     this.wake = () => { if (!document.hidden) this.ctx?.resume(); }; document.addEventListener('visibilitychange', this.wake);
     this.connect();
-    this.ctx.createMediaStreamSource(this.stream).connect(this.node);
+    this.tap = this.ctx.createMediaStreamSource(this.stream); this.tap.connect(this.node);
+  }
+  watch() { this.stream.getTracks()[0].onended = () => { if (this.live) this.another(); }; }
+  /** The microphone is gone, most often because a headset was unplugged. Another one takes over, usually the computer's own. The gap is noted by itself. */
+  async another() {
+    this.on.state('reconnecting'); this.on.level(0);
+    for (const wait of [0, 500, 1500, 3000, 5000]) {
+      if (wait) await new Promise((ok) => { setTimeout(ok, wait); }); if (!this.live) return;
+      let next; try { next = await navigator.mediaDevices.getUserMedia(SOUND); } catch (e) { if (e.name === 'NotAllowedError') break; continue; }
+      if (!this.live || !this.node) return next.getTracks().forEach((t) => t.stop());
+      try { const tap = this.ctx.createMediaStreamSource(next); this.tap?.disconnect(); tap.connect(this.node); this.tap = tap; } catch { next.getTracks().forEach((t) => t.stop()); break; }
+      this.stream = next; this.watch(); this.ctx.resume(); this.on.state('live'); return;
+    }
+    if (this.live) this.abandon('unplugged');
   }
   begin() {}
-  dropMic() { document.removeEventListener('visibilitychange', this.wake); this.stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); this.node?.disconnect(); this.ctx?.close().catch(() => {}); this.stream = this.ctx = this.node = null; this.on.level(0); }
+  dropMic() { document.removeEventListener('visibilitychange', this.wake); this.stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); this.node?.disconnect(); this.ctx?.close().catch(() => {}); this.stream = this.ctx = this.node = this.tap = null; this.on.level(0); }
   abandonQuietly() { this.live = false; this.dropMic(); }
   abandon(k) { this.abandonQuietly(); this.on.state('idle'); this.on.fail(problem(k)); }
 }

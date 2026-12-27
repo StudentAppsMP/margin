@@ -46,11 +46,13 @@ The transcript doesn't know who is speaking. A name or a date stands beside a ta
 
 ## Asking Margin
 
-**Ask Margin** (or C) is a chat beside the notes. It knows this lecture's transcript, notes and answers, and says when something comes from general knowledge instead. Its answers can link to a moment in the lecture. The chat is saved with the lecture and is part of its download. The transcript above it stays small; press T or the corner button to see more of it.
+**Ask Margin** (or C) is a chat beside the notes. It knows this lecture's transcript, notes and answers, and what earlier lectures of the same course explained, and says when something comes from general knowledge instead. Its answers can link to a moment in the lecture. The chat is saved with the lecture and is part of its download. The transcript above it stays small; press T or the corner button to see more of it.
 
 ## Program and subject
 
 **Program and subject**, below the title, tell Margin which words to expect. It knows eight Luiss programs, 21 subjects and about 8,600 names, theories and terms, English, Italian and Latin. When one is misheard, it is put right in the page as the words come in, without waiting for the AI, and the AI gets the likeliest candidates for what is less clear. Pressing a corrected word brings back what was heard. Choosing the subject works better than "All subjects". The subject is remembered for each course. The mishearings were learnt by having three computer voices read the difficult terms to the recogniser; for lectures in another language than English only names are put right this way.
+
+To correct what was heard wrongly, select the words in the transcript, press **Correct** and write what was said. A name or special term is then right everywhere in that lecture, also when it is said again; an ordinary word changes only in that place.
 
 To delete something from a transcript, select the words and press **Delete**, during a lecture or afterwards. In the opened transcript each passage also has a bin, and the bin at the top deletes the whole transcript but keeps the notes. When words or a passage are deleted, notes, questions, answers and chat messages that repeat them are deleted too. This is matched by wording, so check the notes if it matters. Undo stays on screen for eight seconds. Copies you already downloaded don't change.
 
@@ -74,11 +76,13 @@ A word is only replaced by one that sounds alike, and numbers are never changed.
 
 ## While you do something else
 
-On a laptop Margin keeps listening when another tab or app is in front. Keep its tab open and the laptop awake. Phones may take the microphone away from a web page when you switch apps; Margin then carries on when you return and marks how much was missed.
+On a laptop Margin keeps listening when another tab or app is in front. Keep its tab open and the laptop awake. If a headset is unplugged, the computer's own microphone takes over, and when no sound comes in for half a minute, Margin says so. Phones may take the microphone away from a web page when you switch apps; Margin then carries on when you return and marks how much was missed.
 
 ## Courses
 
 Add a course in the sidebar and pick it before you press Start. Margin keeps a short record of what each lecture explained or answered, and gives it to the AI in later lectures of that course, so those questions aren't suggested again. Deleting a course keeps its lectures. **Download notes** saves every lecture of a course, with notes, questions and full transcripts, as one Markdown file.
+
+The search looks through everything that was said, noted, answered and chatted, with or without accents. A result opens at the moment it was found.
 
 Pause a lecture to look at another one, then press **Go back to it**. A question stays for one more minute after the professor changes topic. Press ? for keyboard shortcuts.
 
@@ -121,6 +125,7 @@ Everyone agrees to the [terms of service](https://studentappsmp.github.io/margin
 | `public/full.js` | Filling the whole screen (F) |
 | `public/welcome.js`, `public/welcome.css` | The front page of the website, before the terms. Its text is in `public/index.html` |
 | `public/chat.js` | What the chat sends to the AI, and how its answer is read |
+| `public/search.js` | Searching the saved lectures |
 | `public/pick.js` | The menus |
 | `public/maths.js`, `public/maths/` | Finding and setting formulas |
 | `public/figure.js` | Describing, checking and making drawings |
@@ -129,7 +134,7 @@ Everyone agrees to the [terms of service](https://studentappsmp.github.io/margin
 | `public/quick.js` | Noticing a question, the fast answer, and finding misheard words |
 | `public/insights.js` | The prompt, and the checks on every answer |
 
-Margin asks each service's cheapest model, and keeps what it sends small: about 4,000 tokens for a minute of lecture. The AI is first asked for notes after about 45 finished words, then after about 200 new ones, at most every 70 seconds. It gets the new passages, a short running summary, and the few earlier lines that fit them. Misheard words of the subject are put right at once from the word lists, without any AI. Every 110 words or so the AI reads the new stretch for sense. An explanation that cites a passage that doesn't exist, or a question quoting something the professor never said, is dropped. The models are named at the top of each service in `public/providers.js`.
+Margin asks each service's cheapest model, and keeps what it sends small: about 4,000 tokens for a minute of lecture. The AI is first asked for notes after about 45 finished words, then after about 200 new ones, at most every 70 seconds. A request carries at most about 700 new words. If more is waiting, for example because the AI was connected late, it catches up from the beginning in steps, and after the end of a lecture it goes on until everything is explained. It gets the new passages, a short running summary, and the few earlier lines that fit them. Misheard words of the subject are put right at once from the word lists, without any AI. Every 110 words or so the AI reads the new stretch for sense. An explanation that cites a passage that doesn't exist, or a question quoting something the professor never said, is dropped. The models are named at the top of each service in `public/providers.js`.
 
 ## Work on it
 
